@@ -289,23 +289,44 @@ test("edits preserve the normalized path in the source folder", () => {
   }
 });
 
-test("optional Mermaid never overwrites or deletes an unrelated Markdown file", () => {
+test("Mermaid replaces existing Markdown and deletes it when disabled", () => {
   const { services, workspace, output } = setup();
   jest.advanceTimersByTime(AUTO_EXPORT_DELAY_MS);
   const markdown = join(output, "example-workspace.md");
-  writeFileSync(markdown, "User-owned notes");
-  const warning = jest.spyOn(console, "error").mockImplementation(() => {});
-  try {
+  writeFileSync(markdown, "Previous notes\n");
+  services.workspaces.update(workspace.id, { settings: { automaticExport: "mermaid" } });
+  expect(readFileSync(markdown, "utf8")).toBe("# Example Workspace\n");
+  services.workspaces.update(workspace.id, { settings: { automaticExport: "disabled" } });
+  expect(existsSync(markdown)).toBe(false);
+});
+
+test("Mermaid keeps existing YAML frontmatter and writes generated content below it", () => {
+  const { services, workspace, output } = setup();
+  services.workspaces.update(workspace.id, { settings: { automaticExport: "mermaid" } });
+  const markdown = join(output, "example-workspace.md");
+  const frontmatter = "---\r\ntitle: Architecture\r\ntags: [a, b]\r\n---\r\n";
+  writeFileSync(markdown, `${frontmatter}Stale body\n`);
+  services.workspaces.update(workspace.id, { name: "Renamed" });
+  jest.advanceTimersByTime(AUTO_EXPORT_DELAY_MS);
+  expect(readFileSync(markdown, "utf8")).toBe(`${frontmatter}# Renamed\n`);
+  services.workspaces.update(workspace.id, { name: "Again" });
+  jest.advanceTimersByTime(AUTO_EXPORT_DELAY_MS);
+  expect(readFileSync(markdown, "utf8")).toBe(`${frontmatter}# Again\n`);
+  services.workspaces.update(workspace.id, { settings: { automaticExport: "disabled" } });
+  expect(existsSync(markdown)).toBe(false);
+});
+
+test("Mermaid keeps empty or body-less frontmatter and ignores a non-leading block", () => {
+  const { services, workspace, output } = setup();
+  services.workspaces.update(workspace.id, { settings: { automaticExport: "mermaid" } });
+  const markdown = join(output, "example-workspace.md");
+  const regenerate = (content: string) => {
+    writeFileSync(markdown, content);
     services.workspaces.update(workspace.id, { settings: { automaticExport: "mermaid" } });
-    expect(warning).toHaveBeenCalledWith(expect.stringContaining(markdown), expect.any(Error));
-    expect(readFileSync(join(output, "example-workspace.json"), "utf8")).toContain(
-      '"automaticExport": "mermaid"',
-    );
-    services.workspaces.update(workspace.id, { settings: { automaticExport: "disabled" } });
-    services.workspaces.delete(workspace.id);
-    expect(readdirSync(output)).toEqual(["example-workspace.md"]);
-    expect(readFileSync(markdown, "utf8")).toBe("User-owned notes");
-  } finally {
-    warning.mockRestore();
-  }
+    return readFileSync(markdown, "utf8");
+  };
+  expect(regenerate("---\n---\nOld\n")).toBe("---\n---\n# Example Workspace\n");
+  expect(regenerate("---\ntitle: Only\n---")).toBe("---\ntitle: Only\n---\n# Example Workspace\n");
+  expect(regenerate("\n---\ntitle: Late\n---\n")).toBe("# Example Workspace\n");
+  expect(regenerate("---\ntitle: Unclosed\n")).toBe("# Example Workspace\n");
 });

@@ -499,7 +499,8 @@ the selected branch.
 
 In **Settings** beside **Add**, **Automatic Mermaid export** writes a generated
 `<workspaceId>.md` beside the JSON. Changing the setting updates the export
-immediately. A handwritten Markdown file at that path is preserved.
+immediately. Regeneration replaces the file's contents, but keeps YAML frontmatter
+(`---` … `---`) at the top of an existing file and writes the export below it.
 
 Back up the workspace directory after stopping StructSmith. Restore by placing
 the saved JSON in the configured directory and starting the server. Agent chat

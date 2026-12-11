@@ -1,4 +1,4 @@
-import { lstatSync, mkdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { AUTO_EXPORT_DELAY_MS, ERROR_CODES, type WorkspaceDocument } from "@structsmith/contracts";
 import { DomainError, type DomainEvent, type Services, toMermaid } from "@structsmith/domain";
@@ -7,18 +7,27 @@ import { writeWorkspaceFile } from "./workspace-files";
 const markdownHeading = (name: string): string =>
   name.replace(/\s+/g, " ").replace(/[\\`*_{}[\]<>#]/g, "\\$&");
 
-function exportMermaid(jsonPath: string, workspaceId: string, document?: WorkspaceDocument): void {
-  const path = jsonPath.replace(/\.json$/, ".md");
-  const marker = `<!-- StructSmith Mermaid workspace: ${workspaceId} -->\n`;
+// YAML frontmatter: a first line of exactly "---" through the next line of exactly "---".
+const frontmatterPattern = /^---\r?\n(?:[\s\S]*?\r?\n)?---(?:\r?\n|$)/;
+
+function readFrontmatter(path: string): string {
+  let content: string;
   try {
-    const existing = lstatSync(path, { throwIfNoEntry: false });
-    const owned = existing?.isFile() && readFileSync(path, "utf8").startsWith(marker);
+    content = readFileSync(path, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return "";
+    throw error;
+  }
+  const frontmatter = content.match(frontmatterPattern)?.[0] ?? "";
+  return frontmatter && !/\n$/.test(frontmatter) ? `${frontmatter}\n` : frontmatter;
+}
+
+function exportMermaid(jsonPath: string, document?: WorkspaceDocument): void {
+  const path = jsonPath.replace(/\.json$/, ".md");
+  try {
     if (document?.workspace.settings.automaticExport !== "mermaid") {
-      if (owned) rmSync(path, { force: true });
+      rmSync(path, { force: true });
       return;
-    }
-    if (existing && !owned) {
-      throw new Error("The destination already contains a user file.");
     }
     const markdown = [
       `# ${markdownHeading(document.workspace.name)}`,
@@ -30,7 +39,7 @@ function exportMermaid(jsonPath: string, workspaceId: string, document?: Workspa
           })}\n\`\`\``,
       ),
     ].join("\n\n");
-    writeWorkspaceFile(path, `${marker}${markdown}\n`);
+    writeWorkspaceFile(path, `${readFrontmatter(path)}${markdown}\n`);
   } catch (error) {
     console.error(`[workspace-files] Could not update Mermaid export "${path}":`, error);
   }
@@ -96,7 +105,7 @@ export class AutoExportScheduler {
       }
       if (existing) {
         rmSync(existing, { force: true });
-        exportMermaid(existing, workspaceId);
+        exportMermaid(existing);
         this.files.delete(workspaceId);
       }
       return;
@@ -106,7 +115,7 @@ export class AutoExportScheduler {
     mkdirSync(dirname(jsonPath), { recursive: true });
     writeWorkspaceFile(jsonPath, `${JSON.stringify(document, null, 2)}\n`);
     this.files.set(workspaceId, jsonPath);
-    exportMermaid(jsonPath, workspaceId, document);
+    exportMermaid(jsonPath, document);
   }
 
   flush(): void {
