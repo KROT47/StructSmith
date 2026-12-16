@@ -30,93 +30,73 @@ export function detailViewsFor<
 }
 
 type NestedView = Pick<ArchitectureView, "id" | "name" | "kind" | "scopeElementId"> & {
-  elements?: readonly { elementId: string }[];
+  elements?: readonly { elementId: string; hidden?: boolean }[];
 };
 
-type NestedElement = Pick<ArchitectureElement, "id" | "kind" | "parentId">;
+type NestedElement = Pick<ArchitectureElement, "id" | "parentId">;
 
 const byViewName = (a: NestedView, b: NestedView): number =>
   a.name.localeCompare(b.name) || a.id.localeCompare(b.id);
 
-/** The system that owns an element, including when containers are nested. */
-function owningSystemId(
-  elementId: string | null,
-  elements: readonly NestedElement[],
-): string | null {
-  if (!elementId) return null;
+/** The element itself, then each owner above it. Stops on a cycle or a missing owner. */
+function elementAndOwnerIds(elementId: string, elements: readonly NestedElement[]): string[] {
   const byId = new Map(elements.map((element) => [element.id, element]));
+  const ids: string[] = [];
   const seen = new Set<string>();
   let current = byId.get(elementId);
   while (current && !seen.has(current.id)) {
-    if (current.kind === "softwareSystem") return current.id;
     seen.add(current.id);
+    ids.push(current.id);
     current = current.parentId ? byId.get(current.parentId) : undefined;
   }
-  return null;
+  return ids;
 }
 
 /**
- * Levels above a view, nearest first. A missing intermediate view is skipped
- * so Back can still reach the nearest existing ancestor.
+ * The view that links to this one. A view is entered through an element drawn
+ * in another view, so that view is the parent: it shows this view's scope
+ * element. View kinds play no part. When no view shows the scope element
+ * itself, the nearest owner of it that some view shows stands in.
+ *
+ * A view whose own scope lies inside this view's scope is below it, however it
+ * happens to draw the outer element for context, so it is never the parent.
  */
-function ascentSteps(
-  view: NestedView,
-  elements: readonly NestedElement[],
-): { kind: ViewKind; scopeElementId: string; memberId: string }[] {
-  if (view.kind === "component") {
-    const systemId = owningSystemId(view.scopeElementId, elements);
-    if (!systemId || !view.scopeElementId) return [];
-    const steps: { kind: ViewKind; scopeElementId: string; memberId: string }[] = [];
-    if (view.scopeElementId !== systemId) {
-      steps.push({ kind: "container", scopeElementId: systemId, memberId: view.scopeElementId });
-    }
-    steps.push({ kind: "systemContext", scopeElementId: systemId, memberId: systemId });
-    return steps;
-  }
-  if (view.kind === "container" && view.scopeElementId) {
-    return [
-      { kind: "systemContext", scopeElementId: view.scopeElementId, memberId: view.scopeElementId },
-    ];
-  }
-  return [];
-}
-
-function chooseParent<T extends NestedView>(
-  candidates: readonly T[],
-  memberId: string,
-  preferredParentId: string | null,
-): T | null {
-  if (candidates.length === 0) return null;
-  const [chosen] = [...candidates].sort((a, b) => {
-    const membership =
-      Number(b.elements?.some((entry) => entry.elementId === memberId) ?? false) -
-      Number(a.elements?.some((entry) => entry.elementId === memberId) ?? false);
-    if (membership !== 0) return membership;
-    const preference = Number(b.id === preferredParentId) - Number(a.id === preferredParentId);
-    if (preference !== 0) return preference;
-    return byViewName(a, b);
-  });
-  return chosen ?? null;
-}
-
-/** The view one structural level above this one, when that level exists. */
 export function parentView<T extends NestedView>(
   view: T,
   views: readonly T[],
   elements: readonly NestedElement[],
   preferredParentId: string | null = null,
 ): T | null {
-  for (const step of ascentSteps(view, elements)) {
-    const chosen = chooseParent(
-      views.filter(
+  const scopeId = view.scopeElementId;
+  if (!scopeId) return null;
+  const scopeDepth = new Map<string, number>();
+  const depthOf = (view: T): number => {
+    if (!view.scopeElementId) return 0;
+    const cached = scopeDepth.get(view.scopeElementId);
+    if (cached !== undefined) return cached;
+    const depth = elementAndOwnerIds(view.scopeElementId, elements).length;
+    scopeDepth.set(view.scopeElementId, depth);
+    return depth;
+  };
+  const isBelow = (candidate: T): boolean =>
+    candidate.scopeElementId !== null &&
+    candidate.scopeElementId !== scopeId &&
+    elementAndOwnerIds(candidate.scopeElementId, elements).includes(scopeId);
+
+  for (const elementId of elementAndOwnerIds(scopeId, elements)) {
+    const [chosen] = views
+      .filter(
         (candidate) =>
           candidate.id !== view.id &&
-          candidate.kind === step.kind &&
-          candidate.scopeElementId === step.scopeElementId,
-      ),
-      step.memberId,
-      preferredParentId,
-    );
+          !isBelow(candidate) &&
+          candidate.elements?.some((entry) => entry.elementId === elementId && !entry.hidden),
+      )
+      .sort(
+        (a, b) =>
+          Number(b.id === preferredParentId) - Number(a.id === preferredParentId) ||
+          depthOf(a) - depthOf(b) ||
+          byViewName(a, b),
+      );
     if (chosen) return chosen;
   }
   return null;

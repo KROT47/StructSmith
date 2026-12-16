@@ -191,8 +191,9 @@ test("moving up follows the view tree and keeps the camera that was left behind"
     context.id,
     containers.id,
   ]);
+  // A view that does not show the scope element is not a parent; the owner's view stands in.
   expect(parentView(components, [context, emptyContainers, components], elements)?.id).toBe(
-    emptyContainers.id,
+    context.id,
   );
   expect(
     parentView(components, [containers, alsoContainers, components], elements, alsoContainers.id)
@@ -202,7 +203,26 @@ test("moving up follows the view tree and keeps the camera that was left behind"
   expect(parentView(containers, views, elements)?.id).toBe(context.id);
   expect(parentView(context, views, elements)).toBeNull();
   expect(parentView(notes, views, elements)).toBeNull();
-  expect(parentView(components, views, [{ ...api, parentId: null }])).toBeNull();
+
+  // The link is "an element shown here is the scope there": view kinds and an unscoped parent don't matter.
+  const unscopedOverview = {
+    id: "overview",
+    name: "Overview",
+    kind: "custom" as const,
+    scopeElementId: null,
+    elements: [{ elementId: system.id }],
+  };
+  expect(parentView(containers, [unscopedOverview, containers], elements)?.id).toBe(
+    unscopedOverview.id,
+  );
+  expect(
+    parentView(
+      containers,
+      [{ ...unscopedOverview, elements: [{ elementId: system.id, hidden: true }] }, containers],
+      elements,
+    ),
+  ).toBeNull();
+  expect(parentView(components, [components], elements)).toBeNull();
 
   const left: ViewLocation = {
     viewId: containers.id,
