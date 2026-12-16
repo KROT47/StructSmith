@@ -1,0 +1,103 @@
+{
+  "name": "Company: System Context",
+  "settings": {
+    "showBoundaries": true,
+    "snapToGrid": false,
+    "autoLayoutDirection": "LR",
+    "autoLayoutAlgorithm": "dagre",
+    "boundaryLayer": "deployment",
+    "relationshipRouting": "orthogonal",
+    "showRelationshipLabels": true,
+    "showFullTitles": false,
+    "showDescriptions": true,
+    "hideLiftedRelationships": false
+  },
+  "elements": [
+    {
+      "id": "software-system-9k5wpk",
+      "name": "Software Company",
+      "description": "Builds and sells the product",
+      "technology": null
+    },
+    {
+      "id": "es2s7vcdxdq0",
+      "name": "Suppliers",
+      "description": "Cloud, contractors, services",
+      "technology": null
+    },
+    {
+      "id": "i60m0oj2g0xc",
+      "name": "Partners and Resellers",
+      "description": "Resell the product",
+      "technology": null
+    },
+    {
+      "id": "klsci6r2a95s",
+      "name": "Customers",
+      "description": "Buy and use the product",
+      "technology": null
+    },
+    {
+      "id": "nstw5bbokwst",
+      "name": "Investors",
+      "description": "Fund the company",
+      "technology": null
+    },
+    {
+      "id": "rrrzamqrba4p",
+      "name": "Regulators",
+      "description": "Set rules and audit",
+      "technology": null
+    }
+  ],
+  "relationships": [
+    {
+      "id": "rel-6h66gs",
+      "source": "klsci6r2a95s",
+      "target": "software-system-9k5wpk",
+      "description": "Payments and requests"
+    },
+    {
+      "id": "rel-ezptbd",
+      "source": "i60m0oj2g0xc",
+      "target": "software-system-9k5wpk",
+      "description": "Bring in customers"
+    },
+    {
+      "id": "rel-rgwht5",
+      "source": "software-system-9k5wpk",
+      "target": "klsci6r2a95s",
+      "description": "Product and support"
+    },
+    {
+      "id": "rel-9m71lb",
+      "source": "es2s7vcdxdq0",
+      "target": "software-system-9k5wpk",
+      "description": "Capacity and people"
+    },
+    {
+      "id": "rel-jaovw3",
+      "source": "software-system-9k5wpk",
+      "target": "nstw5bbokwst",
+      "description": "Reports"
+    },
+    {
+      "id": "rel-wa2j2w",
+      "source": "nstw5bbokwst",
+      "target": "software-system-9k5wpk",
+      "description": "Funding"
+    },
+    {
+      "id": "rel-drfmqc",
+      "source": "rrrzamqrba4p",
+      "target": "software-system-9k5wpk",
+      "description": "Requirements"
+    },
+    {
+      "id": "rel-ehmro6",
+      "source": "software-system-9k5wpk",
+      "target": "rrrzamqrba4p",
+      "description": "Compliance reporting"
+    }
+  ]
+}
