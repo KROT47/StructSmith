@@ -250,14 +250,20 @@ function StudioContent({
         }
       : null;
   };
-  const openView = (nextViewId: string, descend: boolean): void => {
-    if (nextViewId === activeViewId) return;
-    const current = currentLocation();
-    setNavigation((state) => leaveForView(state, activeViewId, current, nextViewId, descend));
-    setRestoreViewport(false);
+  /** Every move between views goes through here: the camera of a view seen before comes back. */
+  const showView = (targetId: string, state: ViewNavigation): void => {
+    setNavigation(state);
+    setRestoreViewport(Boolean(state.saved[targetId]));
     clearSelection();
     setDetailElementId(null);
-    onNavigate(workspaceId, nextViewId);
+    onNavigate(workspaceId, targetId);
+  };
+  const openView = (nextViewId: string, descend: boolean): void => {
+    if (nextViewId === activeViewId) return;
+    showView(
+      nextViewId,
+      leaveForView(navigation, activeViewId, currentLocation(), nextViewId, descend),
+    );
   };
   const selectView = (nextViewId: string): void => openView(nextViewId, false);
   const descendTo = (nextViewId: string): void => openView(nextViewId, true);
@@ -287,12 +293,7 @@ function StudioContent({
   };
   const goUp = (targetId: string): void => {
     if (!ancestors.some((view) => view.id === targetId)) return;
-    const current = currentLocation();
-    setNavigation((state) => leaveForView(state, activeViewId, current, targetId, false));
-    setRestoreViewport(Boolean(navigation.saved[targetId]));
-    clearSelection();
-    setDetailElementId(null);
-    onNavigate(workspaceId, targetId);
+    showView(targetId, leaveForView(navigation, activeViewId, currentLocation(), targetId, false));
   };
   const up = (): void => {
     const parent = ancestors.at(-1);
@@ -301,12 +302,11 @@ function StudioContent({
   const back = (): void => {
     const current = currentLocation();
     const returned = returnToPreviousView(navigation, activeViewId, current, availableViewIds);
-    if (returned.state !== navigation) setNavigation(returned.state);
-    if (!returned.viewId) return;
-    setRestoreViewport(Boolean(returned.state.saved[returned.viewId]));
-    clearSelection();
-    setDetailElementId(null);
-    onNavigate(workspaceId, returned.viewId);
+    if (!returned.viewId) {
+      if (returned.state !== navigation) setNavigation(returned.state);
+      return;
+    }
+    showView(returned.viewId, returned.state);
   };
   const openDetails = (elementId: string): void => {
     if (connectFrom) return;
