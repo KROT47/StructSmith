@@ -160,6 +160,8 @@ describe("Canvas relationship presentation", () => {
         elementIds: [source.id, target.id],
         settings: {
           autoLayoutDirection: "TB",
+          // Hierarchical views choose attachment points themselves.
+          autoLayoutAlgorithm: "grid",
           relationshipRouting: "curved",
           showRelationshipLabels: false,
         },

@@ -62,25 +62,35 @@ function AnchorChoice({
 }: {
   label: string;
   value: number | null | undefined;
-  onChange: (value: 0.25 | 0.75 | null) => void;
+  onChange: (value: 0.25 | 0.5 | 0.75 | null) => void;
 }) {
   const { t } = useTranslation();
   const id = useId();
-  const selected = value === 0.25 ? "anchor25" : value === 0.75 ? "anchor75" : "anchor50";
+  // Null lets hierarchical views choose the point; 50% is an explicit center.
+  const selected =
+    value === 0.25 ? "anchor25" : value === 0.75 ? "anchor75" : value === 0.5 ? "anchor50" : "auto";
   return (
     <div className="space-y-1">
       <Label htmlFor={id}>{label}</Label>
       <Select
         value={selected}
         onValueChange={(next) =>
-          onChange(next === "anchor25" ? 0.25 : next === "anchor75" ? 0.75 : null)
+          onChange(
+            next === "anchor25"
+              ? 0.25
+              : next === "anchor75"
+                ? 0.75
+                : next === "anchor50"
+                  ? 0.5
+                  : null,
+          )
         }
       >
         <SelectTrigger id={id}>
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          {(["anchor25", "anchor50", "anchor75"] as const).map((option) => (
+          {(["auto", "anchor25", "anchor50", "anchor75"] as const).map((option) => (
             <SelectItem key={option} value={option}>
               {t(`relationshipPresentation.options.${option}`)}
             </SelectItem>

@@ -1,10 +1,12 @@
 import { expect, test } from "bun:test";
+import type { AttachmentSide } from "@structsmith/contracts";
 import {
   AttachmentAnchorSchema,
   ViewRelationshipPatchSchema,
   WorkspaceDocumentSchema,
 } from "@structsmith/contracts";
-import { getBezierPath, getSmoothStepPath, Position } from "@xyflow/react";
+import { estimateRoute, portPoint } from "@structsmith/domain";
+import { getBezierPath, getSmoothStepPath, getStraightPath, Position } from "@xyflow/react";
 import { createTestContext, createWorkspace } from "../../../../../tests/helpers";
 import { buildGraph } from "./graph";
 import {
@@ -30,6 +32,12 @@ test("each side exposes center and quarter attachment points", () => {
     sourceSide: "right",
     sourceAnchor: 0.75,
     targetSide: "top",
+    targetAnchor: 0.5,
+  });
+  expect(attachmentFromHandles(null, undefined)).toEqual({
+    sourceSide: null,
+    sourceAnchor: null,
+    targetSide: null,
     targetAnchor: null,
   });
 });
@@ -242,6 +250,127 @@ test("invalid presentation and cross-workspace references do not write partial c
         ViewRelationshipPatchSchema.safeParse({ relationshipId: relationship.id, ...patch })
           .success,
       ).toBe(false);
+    }
+  } finally {
+    close();
+  }
+});
+
+const POSITIONS: Record<AttachmentSide, Position> = {
+  top: Position.Top,
+  right: Position.Right,
+  bottom: Position.Bottom,
+  left: Position.Left,
+};
+
+function renderedLength(path: string): number {
+  let previous = pointOnRelationshipPath(path, 0);
+  let total = 0;
+  for (let step = 1; step <= 400; step++) {
+    const point = pointOnRelationshipPath(path, step / 400);
+    total += Math.hypot(point.x - previous.x, point.y - previous.y);
+    previous = point;
+  }
+  return total;
+}
+
+test("the attachment search scores the routes React Flow renders", () => {
+  const sides: AttachmentSide[] = ["top", "right", "bottom", "left"];
+  const source = { x: 40, y: 60, width: 220, height: 96 };
+  const targets = [
+    { x: 500, y: 40, width: 220, height: 96 },
+    { x: 420, y: 340, width: 180, height: 120 },
+    { x: -300, y: 260, width: 220, height: 96 },
+  ];
+  for (const target of targets) {
+    for (const sourceSide of sides) {
+      for (const targetSide of sides) {
+        const from = portPoint(source, sourceSide, 0.25);
+        const to = portPoint(target, targetSide, 0.75);
+        const options = {
+          sourceX: from.x,
+          sourceY: from.y,
+          sourcePosition: POSITIONS[sourceSide],
+          targetX: to.x,
+          targetY: to.y,
+          targetPosition: POSITIONS[targetSide],
+        };
+        const cases = [
+          ["orthogonal", getSmoothStepPath({ ...options, borderRadius: 0, offset: 24 })[0]],
+          ["curved", getBezierPath(options)[0]],
+          ["straight", getStraightPath(options)[0]],
+        ] as const;
+        for (const [routing, rendered] of cases) {
+          const route = estimateRoute(from, sourceSide, to, targetSide, routing, []);
+          expect(route[0]).toEqual(from);
+          expect(route.at(-1)).toEqual(to);
+          let estimated = 0;
+          route.forEach((point, index) => {
+            const previous = route[index - 1];
+            if (previous) estimated += Math.hypot(point.x - previous.x, point.y - previous.y);
+          });
+          const actual = renderedLength(rendered);
+          expect(Math.abs(estimated - actual)).toBeLessThanOrEqual(actual * 0.02 + 0.5);
+        }
+      }
+    }
+  }
+});
+
+test("hierarchical views pick attachment points; manual choices win; other layouts keep the default", () => {
+  const { services, close } = createTestContext();
+  try {
+    const workspace = createWorkspace(services);
+    const a = services.elements.create(workspace.id, { kind: "container", name: "A" }).result;
+    const b = services.elements.create(workspace.id, { kind: "container", name: "B" }).result;
+    const forward = services.relationships.create(workspace.id, {
+      sourceElementId: a.id,
+      targetElementId: b.id,
+      description: "Pays",
+    }).result;
+    const back = services.relationships.create(workspace.id, {
+      sourceElementId: b.id,
+      targetElementId: a.id,
+      description: "Reports",
+    }).result;
+    const view = services.views.create(workspace.id, {
+      name: "Pair",
+      kind: "container",
+      elementIds: [a.id, b.id],
+      settings: { autoLayoutAlgorithm: "dagre" },
+    }).result;
+    services.views.autoLayout(workspace.id, view.id, "LR");
+    const model = services.model.get(workspace.id);
+    const build = (id: string) =>
+      buildGraph({
+        view: services.views.get(id),
+        elements: model.elements,
+        relationships: model.relationships,
+        records: [],
+      });
+
+    const edges = build(view.id).edges;
+    const handles = edges.flatMap((edge) => [
+      `${edge.source}:${edge.sourceHandle}`,
+      `${edge.target}:${edge.targetHandle}`,
+    ]);
+    expect(new Set(handles).size).toBe(4);
+
+    services.views.saveLayout(
+      workspace.id,
+      view.id,
+      [],
+      [{ relationshipId: forward.id, sourceSide: "bottom", sourceAnchor: 0.5 }],
+    );
+    const manual = build(view.id).edges.find((edge) => edge.id === forward.id);
+    expect(manual?.sourceHandle).toBe("b");
+    expect(back.id).not.toBe(forward.id);
+
+    services.views.update(workspace.id, view.id, { settings: { autoLayoutAlgorithm: "grid" } });
+    for (const edge of build(view.id).edges) {
+      if (edge.id === forward.id) continue;
+      expect(edge.sourceHandle).toBe("r");
+      expect(edge.targetHandle).toBe("l");
     }
   } finally {
     close();

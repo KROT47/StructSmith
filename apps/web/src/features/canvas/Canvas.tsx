@@ -62,6 +62,7 @@ import { OpenDerivedRelationshipContext, RelationshipEdge } from "./Relationship
 import { RelationshipLegend } from "./RelationshipLegend";
 import { attachmentFromHandles } from "./relationshipGeometry";
 import { modelDeletionRoots, selectionFromCanvas } from "./selection";
+import { NO_ATTACHMENTS, useAutomaticAttachments } from "./useAutomaticAttachments";
 
 /** An implied edge carries a derived id, so always resolve the real one. */
 const relationshipIdOf = (edge: { id: string; data?: Record<string, unknown> }): string =>
@@ -199,12 +200,13 @@ export function Canvas({
   // Node geometry does not depend on other views. Rebuilding nodes when the
   // view list arrives replaces React Flow internals and leaves edges unmeasured.
   const structure = useMemo(
-    () => buildGraph({ view, elements, relationships, records }),
+    () => buildGraph({ view, elements, relationships, records, attachments: NO_ATTACHMENTS }),
     [view, elements, relationships, records],
   );
+  const attachments = useAutomaticAttachments({ view, views, elements, relationships });
   const edgesForViews = useMemo(
-    () => buildGraph({ view, views, elements, relationships, records }).edges,
-    [view, views, elements, relationships, records],
+    () => buildGraph({ view, views, elements, relationships, records, attachments }).edges,
+    [view, views, elements, relationships, records, attachments],
   );
   const graph = useMemo(() => ({ ...structure, edges: edgesForViews }), [structure, edgesForViews]);
   const elementsById = useMemo(

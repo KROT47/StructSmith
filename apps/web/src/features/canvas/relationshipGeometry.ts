@@ -1,5 +1,6 @@
 import type { AttachmentAnchor, AttachmentSide, ControlPoint } from "@structsmith/contracts";
-import { Position } from "@xyflow/react";
+import { pathThroughControlPoints as routeThroughControlPoints } from "@structsmith/domain";
+import type { Position } from "@xyflow/react";
 
 /** Points along each side of a card, as a fraction of that side's length. */
 export const ATTACHMENT_ANCHORS = [0.25, 0.5, 0.75] as const satisfies readonly AttachmentAnchor[];
@@ -22,12 +23,12 @@ export const sideForHandle = (handle: string | null | undefined): AttachmentSide
   return suffix === "" || suffix === "-25" || suffix === "-75" ? side : null;
 };
 
-/** Null means the center point, including the unsuffixed handle ids. */
-export const anchorForHandle = (handle: string | null | undefined): 0.25 | 0.75 | null => {
+/** The unsuffixed handle ids are the explicit center, 0.5. */
+export const anchorForHandle = (handle: string | null | undefined): AttachmentAnchor | null => {
   if (!sideForHandle(handle)) return null;
   if (handle?.endsWith("-25")) return 0.25;
   if (handle?.endsWith("-75")) return 0.75;
-  return null;
+  return 0.5;
 };
 
 export const attachmentFromHandles = (
@@ -36,8 +37,8 @@ export const attachmentFromHandles = (
 ): {
   sourceSide: AttachmentSide | null;
   targetSide: AttachmentSide | null;
-  sourceAnchor: 0.25 | 0.75 | null;
-  targetAnchor: 0.25 | 0.75 | null;
+  sourceAnchor: AttachmentAnchor | null;
+  targetAnchor: AttachmentAnchor | null;
 } => ({
   sourceSide: sideForHandle(sourceHandle),
   targetSide: sideForHandle(targetHandle),
@@ -118,31 +119,13 @@ export function pathThroughControlPoints(
   controlPoints: readonly ControlPoint[],
   orthogonal: boolean,
 ): string {
-  const outward = (point: ControlPoint, side: Position): ControlPoint => ({
-    x: point.x + (side === Position.Left ? -24 : side === Position.Right ? 24 : 0),
-    y: point.y + (side === Position.Top ? -24 : side === Position.Bottom ? 24 : 0),
-  });
-  const points = [
+  // Position's values are the side names, so the shared domain routine applies.
+  return routeThroughControlPoints(
     source,
-    outward(source, sourceSide),
-    ...controlPoints,
-    outward(target, targetSide),
     target,
-  ];
-  const segments = [`M${source.x},${source.y}`];
-  for (let index = 1; index < points.length; index++) {
-    const point = points[index];
-    const previous = points[index - 1];
-    if (!point || !previous) continue;
-    if (orthogonal && previous.x !== point.x && previous.y !== point.y) {
-      // Approach the target stub from the perpendicular axis.
-      const vertical =
-        index === points.length - 2
-          ? targetSide === Position.Left || targetSide === Position.Right
-          : sourceSide === Position.Top || sourceSide === Position.Bottom;
-      segments.push(vertical ? `L${previous.x},${point.y}` : `L${point.x},${previous.y}`);
-    }
-    segments.push(`L${point.x},${point.y}`);
-  }
-  return segments.join(" ");
+    sourceSide as unknown as AttachmentSide,
+    targetSide as unknown as AttachmentSide,
+    controlPoints,
+    orthogonal,
+  );
 }

@@ -7,12 +7,17 @@ import type {
   ViewRelationship,
 } from "@structsmith/contracts";
 import {
+  type Attachment,
+  type AttachmentEdge,
+  type AttachmentNode,
+  assignAttachments,
   DEFAULT_NODE_HEIGHT,
   DEFAULT_NODE_WIDTH,
   type DerivedRelationshipSource,
   type DiagramViewRef,
   edgeLabel,
   estimateElementSize,
+  estimateLabelSize,
   hidesLiftedRelationships,
   resolveRelationshipsForView,
 } from "@structsmith/domain";
@@ -66,13 +71,129 @@ export interface RelationshipEdgeData extends Record<string, unknown> {
 export type FlowNode = Node<ElementNodeData, "element"> | Node<BoundaryNodeData, "boundary">;
 export type FlowEdge = Edge<RelationshipEdgeData>;
 
-interface BuildInput {
+export interface BuildInput {
   view: ViewDetail;
   elements: readonly ArchitectureElement[];
   relationships: readonly ArchitectureRelationship[];
   records: readonly ArchitectureRecord[];
   /** Other views in the workspace. A level-down view can supply derived descriptions. */
   views?: readonly DiagramViewRef[];
+  /**
+   * Sides and points chosen for relationships without manual placement. Left
+   * out, they are computed here; pass an empty map to skip the search.
+   */
+  attachments?: ReadonlyMap<string, Attachment>;
+}
+
+type AttachmentSearchInput = Parameters<typeof assignAttachments>[0];
+
+function resolveViewEdges(
+  view: ViewDetail,
+  elements: readonly ArchitectureElement[],
+  relationships: readonly ArchitectureRelationship[],
+  visibleIds: ReadonlySet<string>,
+  views: readonly DiagramViewRef[] | undefined,
+) {
+  const hidden = new Set(
+    view.relationships.filter((entry) => entry.hidden).map((entry) => entry.relationshipId),
+  );
+  return resolveRelationshipsForView(
+    elements,
+    relationships.filter((relationship) => !hidden.has(relationship.id)),
+    visibleIds,
+    views ? { viewId: view.id, views } : undefined,
+  ).filter((edge) => !(hidesLiftedRelationships(view) && edge.implied));
+}
+
+/**
+ * Input for the attachment search, or null when the view's layout algorithm
+ * keeps the fixed right-to-left (or bottom-to-top) default.
+ */
+export function prepareAttachmentInput({
+  view,
+  elements,
+  relationships,
+  views,
+}: Pick<
+  BuildInput,
+  "view" | "elements" | "relationships" | "views"
+>): AttachmentSearchInput | null {
+  if (view.settings.autoLayoutAlgorithm !== "dagre") return null;
+  const byId = new Map(elements.map((element) => [element.id, element]));
+  const visible = view.elements.filter((entry) => byId.has(entry.elementId) && !entry.hidden);
+  const visibleIds = new Set(visible.map((entry) => entry.elementId));
+  const nodes: AttachmentNode[] = visible.map((entry) => ({
+    id: entry.elementId,
+    x: entry.x,
+    y: entry.y,
+    ...estimateElementSize(byId.get(entry.elementId), view.settings, entry),
+  }));
+  const placements = new Map(view.relationships.map((entry) => [entry.relationshipId, entry]));
+  const edges: AttachmentEdge[] = resolveViewEdges(
+    view,
+    elements,
+    relationships,
+    visibleIds,
+    views,
+  ).map((edge) => {
+    // A merged edge stands for several relationships and cannot be placed by hand.
+    const placement =
+      edge.relationships.length === 1
+        ? placements.get((edge.relationships[0] as ArchitectureRelationship).id)
+        : undefined;
+    return {
+      id: edge.id,
+      source: edge.sourceElementId,
+      target: edge.targetElementId,
+      label: edgeLabel(edge),
+      marker: edge.derivedDescription != null,
+      controlPoints: placement?.controlPoints ?? [],
+      fixed: {
+        sourceSide: placement?.sourceSide,
+        sourceAnchor: placement?.sourceAnchor,
+        targetSide: placement?.targetSide,
+        targetAnchor: placement?.targetAnchor,
+      },
+    };
+  });
+  return {
+    nodes,
+    edges,
+    direction: view.settings.autoLayoutDirection,
+    routing: view.settings.relationshipRouting,
+  };
+}
+
+/** Same geometry and manual choices give the same key, whatever else changed. */
+export function attachmentSignature(input: AttachmentSearchInput | null): string {
+  if (!input) return "";
+  return JSON.stringify([
+    input.direction,
+    input.routing,
+    input.nodes.map((node) => [node.id, node.x, node.y, node.width, node.height]),
+    input.edges.map((edge) => {
+      const size = estimateLabelSize(edge.label, { marker: edge.marker });
+      return [
+        edge.id,
+        edge.source,
+        edge.target,
+        size?.width,
+        size?.height,
+        edge.controlPoints.map((point) => [point.x, point.y]),
+        edge.fixed.sourceSide,
+        edge.fixed.sourceAnchor,
+        edge.fixed.targetSide,
+        edge.fixed.targetAnchor,
+      ];
+    }),
+  ]);
+}
+
+export function computeAttachments(
+  input: Pick<BuildInput, "view" | "elements" | "relationships" | "views">,
+): ReadonlyMap<string, Attachment> {
+  const prepared = prepareAttachmentInput(input);
+  return prepared ? assignAttachments(prepared) : new Map();
 }
 
 /** Risk indicators stay subtle — the canvas must not turn into a christmas tree. */
@@ -96,7 +217,14 @@ function riskSeverities(records: readonly ArchitectureRecord[]): Map<string, "hi
  * never owns data — it renders what a view declares visible, where the view
  * says it is.
  */
-export function buildGraph({ view, elements, relationships, records, views }: BuildInput): {
+export function buildGraph({
+  view,
+  elements,
+  relationships,
+  records,
+  views,
+  attachments,
+}: BuildInput): {
   nodes: FlowNode[];
   edges: FlowEdge[];
   hiddenCount: number;
@@ -135,58 +263,53 @@ export function buildGraph({ view, elements, relationships, records, views }: Bu
     });
   }
 
-  const hiddenRelationships = new Set(
-    view.relationships.filter((entry) => entry.hidden).map((entry) => entry.relationshipId),
-  );
   const relationshipPlacements = new Map(
     view.relationships.map((entry) => [entry.relationshipId, entry]),
   );
 
-  const edges: FlowEdge[] = resolveRelationshipsForView(
-    elements,
-    relationships.filter((relationship) => !hiddenRelationships.has(relationship.id)),
-    visibleIds,
-    views ? { viewId: view.id, views } : undefined,
-  )
-    .filter((edge) => !(hidesLiftedRelationships(view) && edge.implied))
-    .map((edge) => {
-      const first = edge.relationships[0] as ArchitectureRelationship;
-      const label = edgeLabel(edge);
-      // An implied edge that stands for exactly one relationship is still
-      // unambiguous, so it stays selectable and editable; only a merged edge
-      // (several relationships behind one line) is not.
-      const unambiguous = edge.relationships.length === 1;
-      const placement = unambiguous ? relationshipPlacements.get(first.id) : undefined;
-      const downward = view.settings.autoLayoutDirection === "TB";
-      const sourceSide = placement?.sourceSide ?? (downward ? "bottom" : "right");
-      const targetSide = placement?.targetSide ?? (downward ? "top" : "left");
-      return {
-        id: edge.id,
-        type: "relationship",
-        source: edge.sourceElementId,
-        target: edge.targetElementId,
-        sourceHandle: handleId(sourceSide, placement?.sourceAnchor),
-        targetHandle: handleId(targetSide, placement?.targetAnchor),
-        reconnectable: unambiguous && !edge.implied,
-        selectable: unambiguous,
-        deletable: unambiguous,
-        zIndex: 10,
-        data: {
-          relationship: first,
-          implied: edge.implied,
-          label,
-          derivedDescription: edge.derivedDescription,
-          derivedFrom: edge.derivedFrom,
-          count: edge.relationships.length,
-          routing: view.settings.relationshipRouting,
-          showLabel: view.settings.showRelationshipLabels,
-          placement,
-          workspaceId: view.workspaceId,
-          viewId: view.id,
-          editable: unambiguous,
-        },
-      };
-    });
+  const resolved = resolveViewEdges(view, elements, relationships, visibleIds, views);
+  const automatic = attachments ?? computeAttachments({ view, elements, relationships, views });
+
+  const edges: FlowEdge[] = resolved.map((edge) => {
+    const first = edge.relationships[0] as ArchitectureRelationship;
+    const label = edgeLabel(edge);
+    // An implied edge that stands for exactly one relationship is still
+    // unambiguous, so it stays selectable and editable; only a merged edge
+    // (several relationships behind one line) is not.
+    const unambiguous = edge.relationships.length === 1;
+    const placement = unambiguous ? relationshipPlacements.get(first.id) : undefined;
+    const downward = view.settings.autoLayoutDirection === "TB";
+    const chosen = automatic.get(edge.id);
+    const sourceSide =
+      chosen?.sourceSide ?? placement?.sourceSide ?? (downward ? "bottom" : "right");
+    const targetSide = chosen?.targetSide ?? placement?.targetSide ?? (downward ? "top" : "left");
+    return {
+      id: edge.id,
+      type: "relationship",
+      source: edge.sourceElementId,
+      target: edge.targetElementId,
+      sourceHandle: handleId(sourceSide, chosen?.sourceAnchor ?? placement?.sourceAnchor),
+      targetHandle: handleId(targetSide, chosen?.targetAnchor ?? placement?.targetAnchor),
+      reconnectable: unambiguous && !edge.implied,
+      selectable: unambiguous,
+      deletable: unambiguous,
+      zIndex: 10,
+      data: {
+        relationship: first,
+        implied: edge.implied,
+        label,
+        derivedDescription: edge.derivedDescription,
+        derivedFrom: edge.derivedFrom,
+        count: edge.relationships.length,
+        routing: view.settings.relationshipRouting,
+        showLabel: view.settings.showRelationshipLabels,
+        placement,
+        workspaceId: view.workspaceId,
+        viewId: view.id,
+        editable: unambiguous,
+      },
+    };
+  });
 
   return { nodes, edges, hiddenCount: placements.length - visible.length };
 }

@@ -634,7 +634,7 @@
     "targetSide": "Target side",
     "sourceAnchor": "Source point",
     "targetAnchor": "Target point",
-    "attachmentsHelp": "Select the connector, then drag an endpoint onto one of the three points on a side of the same node: 25%, 50% or 75% of that side. Use the source and target controls above to change the architecture.",
+    "attachmentsHelp": "On hierarchical views, sides and points set to Auto are chosen from the current node positions. Select the connector and drag an endpoint onto one of the three points on a side of the same node (25%, 50% or 75% of that side) to fix it. Other layouts use the center unless a point is set. Use the source and target controls above to change the architecture.",
     "color": "Color (hex)",
     "strokeWidth": "Line width",
     "lineStyle": "Line pattern",
