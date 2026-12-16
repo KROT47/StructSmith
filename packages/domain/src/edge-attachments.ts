@@ -62,7 +62,9 @@ export const ATTACHMENT_COSTS = {
   portShare: 400,
   oppositeShare: 300,
   collinearOverlap: 2,
-  crossing: 15,
+  crossing: 90,
+  /** Two links between the same cards leave one card by different sides. */
+  splitSides: 200,
   labelOverlap: 120,
   nonDefaultSide: 4,
   offCenterAnchor: 2,
@@ -79,7 +81,11 @@ const COMBO_CANDIDATES = 6;
 const COMBO_VARIANTS = 3;
 const PAIR_CANDIDATES = 6;
 const PAIR_KEEP = 5;
-const PAIR_VARIANTS = 4;
+/** Small diagrams can afford a wider search; the limits keep large ones fast. */
+const THOROUGH_GROUPS = 24;
+const THOROUGH_PAIR_KEEP = 12;
+const THOROUGH_PAIR_VARIANTS = 20;
+const PAIR_VARIANTS = 6;
 
 interface Point {
   x: number;
@@ -541,6 +547,7 @@ interface Context {
   direction: AttachmentDirection;
   routing: AttachmentRouting;
   labelSizes: Map<string, ReturnType<typeof estimateLabelSize>>;
+  thorough: boolean;
 }
 
 const portKey = (nodeId: string, side: AttachmentSide, anchor: number) =>
@@ -813,6 +820,26 @@ function unplace(context: Context, edgeId: string) {
   context.placed.delete(edgeId);
 }
 
+function sideAt(edge: AttachmentEdge, candidate: Candidate, nodeId: string): AttachmentSide {
+  return nodeId === edge.source ? candidate.sourceSide : candidate.targetSide;
+}
+
+/** Links between one pair of cards read best when they share a side of each card. */
+function splitSidesPenalty(
+  first: AttachmentEdge,
+  firstCandidate: Candidate,
+  edge: AttachmentEdge,
+  candidate: Candidate,
+): number {
+  let penalty = 0;
+  for (const nodeId of [first.source, first.target]) {
+    if (sideAt(first, firstCandidate, nodeId) !== sideAt(edge, candidate, nodeId)) {
+      penalty += ATTACHMENT_COSTS.splitSides;
+    }
+  }
+  return penalty;
+}
+
 interface Choice {
   cost: number;
   candidates: Candidate[];
@@ -823,7 +850,13 @@ interface Choice {
 function chooseForGroup(context: Context, group: readonly AttachmentEdge[]): Choice {
   const edges = group;
   const limit = edges.length === 2 ? PAIR_CANDIDATES : COMBO_CANDIDATES;
-  const variants = edges.length === 2 ? PAIR_VARIANTS : COMBO_VARIANTS;
+  const variants =
+    edges.length === 2
+      ? context.thorough
+        ? THOROUGH_PAIR_VARIANTS
+        : PAIR_VARIANTS
+      : COMBO_VARIANTS;
+  const keep = context.thorough ? THOROUGH_PAIR_KEEP : PAIR_KEEP;
 
   if (edges.length <= 2) {
     // Score each edge on its own first; only the best few are combined.
@@ -833,7 +866,7 @@ function chooseForGroup(context: Context, group: readonly AttachmentEdge[]): Cho
       return options
         .map((candidate) => ({ candidate, cost: evaluate(context, edge, candidate).cost }))
         .sort((a, b) => a.cost - b.cost || (a.candidate.key < b.candidate.key ? -1 : 1))
-        .slice(0, PAIR_KEEP)
+        .slice(0, keep)
         .map((entry) => entry.candidate);
     });
     let best: Choice | null = null;
@@ -854,11 +887,16 @@ function chooseForGroup(context: Context, group: readonly AttachmentEdge[]): Cho
           candidate,
           best ? best.cost - accumulated : Number.POSITIVE_INFINITY,
         );
-        if (best && accumulated + cost >= best.cost) continue;
+        const split =
+          index > 0
+            ? splitSidesPenalty(edges[0] as AttachmentEdge, pick[0] as Candidate, edge, candidate)
+            : 0;
+        const total = cost + split;
+        if (best && accumulated + total >= best.cost) continue;
         place(context, edge, candidate, items);
         pick[index] = candidate;
         picked[index] = items;
-        walk(index + 1, accumulated + cost);
+        walk(index + 1, accumulated + total);
         unplace(context, edge.id);
       }
     };
@@ -875,7 +913,12 @@ function chooseForGroup(context: Context, group: readonly AttachmentEdge[]): Cho
     let bestCandidate: Candidate | null = null;
     let bestItems: Placed[] = [];
     for (const candidate of candidatesFor(context, edge, limit, variants)) {
-      const { cost, items } = evaluate(context, edge, candidate, bestCost);
+      const evaluated = evaluate(context, edge, candidate, bestCost);
+      const first = chosen[0];
+      const cost =
+        evaluated.cost +
+        (first ? splitSidesPenalty(edges[0] as AttachmentEdge, first, edge, candidate) : 0);
+      const items = evaluated.items;
       if (cost < bestCost) {
         bestCost = cost;
         bestCandidate = candidate;
@@ -938,6 +981,7 @@ export function assignAttachments(input: AssignAttachmentsInput): Map<string, At
     direction: input.direction,
     routing: input.routing,
     labelSizes: new Map(),
+    thorough: false,
   };
 
   const edges = input.edges
@@ -993,6 +1037,7 @@ export function assignAttachments(input: AssignAttachmentsInput): Map<string, At
         (a.key < b.key ? -1 : 1),
     );
 
+  context.thorough = ordered.length <= THOROUGH_GROUPS;
   const choices = new Map<string, Choice>();
   for (const { key, group } of ordered) {
     const choice = chooseForGroup(context, group);

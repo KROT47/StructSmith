@@ -398,4 +398,48 @@ describe("Company: System Context fixture", () => {
     }
     expect(chosen).toBeLessThan(fallback);
   });
+
+  test("no two routes cross", () => {
+    type Pt = { x: number; y: number };
+    const orient = (o: Pt, p: Pt, q: Pt) => (p.x - o.x) * (q.y - o.y) - (p.y - o.y) * (q.x - o.x);
+    const crosses = (a: Pt, b: Pt, c: Pt, d: Pt) =>
+      orient(c, d, a) * orient(c, d, b) < 0 && orient(a, b, c) * orient(a, b, d) < 0;
+    const routes = edges.map((e) =>
+      routeOf(e, result.get(e.id) as NonNullable<ReturnType<typeof result.get>>),
+    );
+    let count = 0;
+    for (let i = 0; i < routes.length; i++) {
+      for (let j = i + 1; j < routes.length; j++) {
+        const first = routes[i] as Pt[];
+        const second = routes[j] as Pt[];
+        for (let p = 1; p < first.length; p++) {
+          for (let q = 1; q < second.length; q++) {
+            if (crosses(first[p - 1] as Pt, first[p] as Pt, second[q - 1] as Pt, second[q] as Pt)) {
+              count++;
+            }
+          }
+        }
+      }
+    }
+    expect(count).toBe(0);
+  });
+
+  test("links between the same two cards leave each card by the same side", () => {
+    for (const first of edges) {
+      for (const second of edges) {
+        if (first.id >= second.id) continue;
+        const sameCards =
+          (first.source === second.source && first.target === second.target) ||
+          (first.source === second.target && first.target === second.source);
+        if (!sameCards) continue;
+        const a = result.get(first.id) as NonNullable<ReturnType<typeof result.get>>;
+        const b = result.get(second.id) as NonNullable<ReturnType<typeof result.get>>;
+        const sideAt = (e: AttachmentEdge, x: typeof a, id: string) =>
+          id === e.source ? x.sourceSide : x.targetSide;
+        for (const id of [first.source, first.target]) {
+          expect(sideAt(first, a, id)).toBe(sideAt(second, b, id));
+        }
+      }
+    }
+  });
 });
