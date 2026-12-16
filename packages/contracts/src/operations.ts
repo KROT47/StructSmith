@@ -159,6 +159,17 @@ export const AutoLayoutViewOpSchema = z.object({
   ),
 });
 
+export const ResetViewPresentationScopeSchema = z.enum(["arrows", "arrowsAndLocks", "all"]);
+export type ResetViewPresentationScope = z.infer<typeof ResetViewPresentationScopeSchema>;
+
+export const ResetViewPresentationOpSchema = z.object({
+  op: z.literal("resetViewPresentation"),
+  viewId: IdSchema,
+  scope: ResetViewPresentationScopeSchema.describe(
+    "arrows: clear attachment sides and points, bends and label placement of every relationship. arrowsAndLocks: the same, and unlock every element. all: also clear color, width, line style, arrowheads and legend label. Hidden flags and element locks (except for arrowsAndLocks) are kept.",
+  ),
+});
+
 export const CreateRecordOpSchema = z.object({
   op: z.literal("createRecord"),
   ref,
@@ -194,6 +205,7 @@ export const ArchitectureOperationSchema = z.discriminatedUnion("op", [
   SetViewRelationshipsOpSchema,
   SetLayoutOpSchema,
   AutoLayoutViewOpSchema,
+  ResetViewPresentationOpSchema,
   CreateRecordOpSchema,
   UpdateRecordOpSchema,
   DeleteRecordOpSchema,

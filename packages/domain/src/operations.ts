@@ -238,6 +238,12 @@ export function applyOperations(
         applied.push({ op: operation.op, id: viewId });
         break;
       }
+      case "resetViewPresentation": {
+        const viewId = refs.resolve(operation.viewId);
+        engine.resetViewPresentation(repos, workspace, viewId, operation.scope);
+        applied.push({ op: operation.op, id: viewId });
+        break;
+      }
       case "createRecord": {
         const record = engine.createRecord(repos, workspace, {
           ...operation.data,

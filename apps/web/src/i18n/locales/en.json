@@ -140,6 +140,13 @@
     "autoLayout": "Auto layout",
     "chooseLayout": "Choose layout algorithm",
     "layoutAlgorithm": "Layout algorithm",
+    "layoutTools": "Layout Tools",
+    "forceLayout": "Force layout",
+    "forceLayoutScopes": {
+      "arrows": "Force layout: reset arrows",
+      "arrowsAndLocks": "Force layout: reset arrows and unlock",
+      "all": "Force layout: reset all arrow settings"
+    },
     "fitView": "Fit view",
     "undo": "Undo",
     "redo": "Redo",

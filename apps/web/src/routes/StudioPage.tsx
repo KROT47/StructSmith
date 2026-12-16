@@ -1,3 +1,7 @@
+import type {
+  ArchitectureOperationInput,
+  ResetViewPresentationScope,
+} from "@structsmith/contracts";
 import {
   ancestorViews,
   type DerivedRelationshipSource,
@@ -334,32 +338,51 @@ function StudioContent({
   };
   const detailElement = elements.find((element) => element.id === detailElementId);
 
+  const layoutOperations = (
+    algorithm: "dagre" | "force" | "radial" | "grid",
+  ): ArchitectureOperationInput[] => {
+    if (!view.data) return [];
+    const rootElementId = selection.type === "element" ? selection.id : undefined;
+    const settingsChanged = algorithm !== view.data.settings.autoLayoutAlgorithm;
+    return [
+      ...(settingsChanged
+        ? [
+            {
+              op: "updateView" as const,
+              viewId: view.data.id,
+              data: { settings: { autoLayoutAlgorithm: algorithm } },
+            },
+          ]
+        : []),
+      {
+        op: "autoLayoutView" as const,
+        viewId: view.data.id,
+        direction: view.data.settings.autoLayoutDirection,
+        algorithm,
+        rootElementId,
+      },
+    ];
+  };
+
   const autoLayout = (
     algorithm: "dagre" | "force" | "radial" | "grid" = view.data?.settings.autoLayoutAlgorithm ??
       "dagre",
   ): void => {
     if (!view.data) return;
-    const rootElementId = selection.type === "element" ? selection.id : undefined;
-    const settingsChanged = algorithm !== view.data.settings.autoLayoutAlgorithm;
     applyOperations.mutate({
       label: t("topbar.autoLayout"),
+      operations: layoutOperations(algorithm),
+    });
+  };
+
+  /** Clears manual arrow settings, then lays out again: one revision, one undo step. */
+  const forceLayout = (scope: ResetViewPresentationScope): void => {
+    if (!view.data) return;
+    applyOperations.mutate({
+      label: t("topbar.forceLayout"),
       operations: [
-        ...(settingsChanged
-          ? [
-              {
-                op: "updateView" as const,
-                viewId: view.data.id,
-                data: { settings: { autoLayoutAlgorithm: algorithm } },
-              },
-            ]
-          : []),
-        {
-          op: "autoLayoutView",
-          viewId: view.data.id,
-          direction: view.data.settings.autoLayoutDirection,
-          algorithm,
-          rootElementId,
-        },
+        { op: "resetViewPresentation", viewId: view.data.id, scope },
+        ...layoutOperations(view.data.settings.autoLayoutAlgorithm),
       ],
     });
   };
@@ -515,6 +538,7 @@ function StudioContent({
           onSelectView={selectView}
           onDeleteView={deleteActiveView}
           onAutoLayout={autoLayout}
+          onForceLayout={forceLayout}
           onFitView={fitView}
           onUndo={() => void history.undo()}
           onRedo={() => void history.redo()}

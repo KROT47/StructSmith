@@ -49,6 +49,7 @@ test("workspace Settings has an icon and appears immediately before Add", async 
               onSelectView={noop}
               onDeleteView={noop}
               onAutoLayout={noop}
+              onForceLayout={noop}
               onFitView={noop}
               onUndo={noop}
               onRedo={noop}

@@ -148,6 +148,13 @@
     "autoLayout": "Auto układ",
     "chooseLayout": "Wybierz algorytm układu",
     "layoutAlgorithm": "Algorytm układu",
+    "layoutTools": "Narzędzia układu",
+    "forceLayout": "Wymuś układ",
+    "forceLayoutScopes": {
+      "arrows": "Wymuś układ: zresetuj strzałki",
+      "arrowsAndLocks": "Wymuś układ: zresetuj strzałki i odblokuj",
+      "all": "Wymuś układ: zresetuj wszystkie ustawienia strzałek"
+    },
     "fitView": "Dopasuj widok",
     "undo": "Cofnij",
     "redo": "Ponów",

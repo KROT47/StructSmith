@@ -12,6 +12,7 @@ import type {
   LayoutAlgorithm,
   LayoutDirection,
   LayoutEntry,
+  ResetViewPresentationScope,
   UpdateBoundaryInput,
   UpdateElementInput,
   UpdateRecordInput,
@@ -709,6 +710,45 @@ export function setViewRelationships(
   }
 
   return repos.views.listRelationships(viewId);
+}
+
+/**
+ * Clears a view's manual relationship placement so automatic choices apply
+ * again. Hidden flags are kept; locks change only for "arrowsAndLocks".
+ */
+export function resetViewPresentation(
+  repos: Repositories,
+  workspace: Workspace,
+  viewId: string,
+  scope: ResetViewPresentationScope,
+): void {
+  requireView(repos, viewId, workspace.id);
+  for (const entry of repos.views.listRelationships(viewId)) {
+    repos.views.upsertRelationship({
+      ...entry,
+      sourceSide: null,
+      targetSide: null,
+      sourceAnchor: null,
+      targetAnchor: null,
+      controlPoints: [],
+      labelPosition: null,
+      labelOffset: null,
+      ...(scope === "all"
+        ? {
+            color: null,
+            strokeWidth: null,
+            lineStyle: null,
+            startArrow: null,
+            endArrow: null,
+            legendLabel: null,
+          }
+        : {}),
+    });
+  }
+  if (scope !== "arrowsAndLocks") return;
+  for (const entry of repos.views.listElements(viewId)) {
+    if (entry.locked) repos.views.upsertElement({ ...entry, locked: false });
+  }
 }
 
 export function autoLayoutView(

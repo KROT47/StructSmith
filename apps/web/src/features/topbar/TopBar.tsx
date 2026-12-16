@@ -1,4 +1,9 @@
-import type { ArchitectureView, LayoutAlgorithm, Workspace } from "@structsmith/contracts";
+import type {
+  ArchitectureView,
+  LayoutAlgorithm,
+  ResetViewPresentationScope,
+  Workspace,
+} from "@structsmith/contracts";
 import {
   Check,
   ChevronDown,
@@ -54,6 +59,7 @@ interface TopBarProps {
   onSelectView: (viewId: string) => void;
   onDeleteView: () => void;
   onAutoLayout: (algorithm?: LayoutAlgorithm) => void;
+  onForceLayout: (scope: ResetViewPresentationScope) => void;
   onFitView: () => void;
   onUndo: () => void;
   onRedo: () => void;
@@ -216,6 +222,13 @@ export function TopBar(props: TopBarProps) {
                   }
                 />
                 {t(`layoutAlgorithms.${algorithm}`)}
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>{t("topbar.layoutTools")}</DropdownMenuLabel>
+            {(["arrows", "arrowsAndLocks", "all"] as const).map((scope) => (
+              <DropdownMenuItem key={scope} onSelect={() => props.onForceLayout(scope)}>
+                {t(`topbar.forceLayoutScopes.${scope}`)}
               </DropdownMenuItem>
             ))}
           </DropdownMenuContent>

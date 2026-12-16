@@ -141,3 +141,114 @@ test("auto layout reserves space for expanded cards and retains saved custom siz
     close();
   }
 });
+
+test("resetViewPresentation clears exactly the scope's fields and Force layout moves unlocked cards in one batch", () => {
+  const { services, close } = createTestContext();
+  try {
+    const workspace = createWorkspace(services);
+    const a = services.elements.create(workspace.id, { kind: "container", name: "A" }).result;
+    const b = services.elements.create(workspace.id, { kind: "container", name: "B" }).result;
+    const relationship = services.relationships.create(workspace.id, {
+      sourceElementId: a.id,
+      targetElementId: b.id,
+      description: "Calls",
+    }).result;
+    const view = services.views.create(workspace.id, {
+      name: "Reset",
+      kind: "container",
+      elementIds: [a.id, b.id],
+    }).result;
+    const styled = {
+      sourceSide: "top" as const,
+      targetSide: "bottom" as const,
+      sourceAnchor: 0.25 as const,
+      targetAnchor: 0.75 as const,
+      controlPoints: [{ x: 10, y: 20 }],
+      labelPosition: 0.3,
+      labelOffset: { x: 4, y: 5 },
+      color: "#ff0000",
+      strokeWidth: 3,
+      lineStyle: "dotted" as const,
+      startArrow: "open" as const,
+      endArrow: "none" as const,
+      legendLabel: "Legend",
+      hidden: true,
+    };
+    const setup = () => {
+      services.model.applyOperations(
+        workspace.id,
+        {
+          operations: [
+            {
+              op: "setViewRelationships",
+              viewId: view.id,
+              relationships: [{ relationshipId: relationship.id, ...styled }],
+            },
+            {
+              op: "setLayout",
+              viewId: view.id,
+              entries: [{ elementId: a.id, x: 700, y: 700, locked: true }],
+            },
+          ],
+        },
+        "mcp",
+      );
+    };
+    const reset = (scope: "arrows" | "arrowsAndLocks" | "all") =>
+      services.model.applyOperations(
+        workspace.id,
+        {
+          operations: [
+            { op: "resetViewPresentation", viewId: view.id, scope },
+            { op: "autoLayoutView", viewId: view.id, direction: "LR", algorithm: "dagre" },
+          ],
+        },
+        "mcp",
+      );
+    const placement = () => services.views.get(view.id).relationships[0];
+    const cardA = () => services.views.get(view.id).elements.find((e) => e.elementId === a.id);
+
+    setup();
+    reset("arrows");
+    expect(placement()).toMatchObject({
+      sourceSide: null,
+      targetSide: null,
+      sourceAnchor: null,
+      targetAnchor: null,
+      controlPoints: [],
+      labelPosition: null,
+      labelOffset: null,
+      color: "#ff0000",
+      strokeWidth: 3,
+      lineStyle: "dotted",
+      startArrow: "open",
+      endArrow: "none",
+      legendLabel: "Legend",
+      hidden: true,
+    });
+    expect(cardA()).toMatchObject({ locked: true, x: 700, y: 700 });
+
+    setup();
+    reset("arrowsAndLocks");
+    expect(placement()).toMatchObject({ sourceSide: null, controlPoints: [], color: "#ff0000" });
+    expect(cardA()?.locked).toBe(false);
+    expect(cardA()).not.toMatchObject({ x: 700, y: 700 });
+
+    setup();
+    reset("all");
+    expect(placement()).toMatchObject({
+      sourceSide: null,
+      controlPoints: [],
+      color: null,
+      strokeWidth: null,
+      lineStyle: null,
+      startArrow: null,
+      endArrow: null,
+      legendLabel: null,
+      hidden: true,
+    });
+    expect(cardA()).toMatchObject({ locked: true, x: 700, y: 700 });
+  } finally {
+    close();
+  }
+});
