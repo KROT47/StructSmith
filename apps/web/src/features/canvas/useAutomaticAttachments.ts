@@ -6,8 +6,8 @@ import { attachmentSignature, type BuildInput, prepareAttachmentInput } from "./
 export const NO_ATTACHMENTS: ReadonlyMap<string, Attachment> = new Map();
 
 /**
- * Sides and points for relationships without manual placement on hierarchical
- * views. The search reruns only when something that moves an arrow changes: a
+ * Sides and points for relationships without manual placement on every
+ * view. The search reruns only when something that moves an arrow changes: a
  * rename or a color edit leaves the previous result in place.
  */
 export function useAutomaticAttachments(
@@ -23,7 +23,7 @@ export function useAutomaticAttachments(
   if (!cache.current || cache.current.key !== key) {
     cache.current = {
       key,
-      result: prepared ? assignAttachments(prepared) : NO_ATTACHMENTS,
+      result: assignAttachments(prepared),
     };
   }
   return cache.current.result;

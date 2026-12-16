@@ -317,7 +317,7 @@ test("the attachment search scores the routes React Flow renders", () => {
   }
 });
 
-test("hierarchical views pick attachment points; manual choices win; other layouts keep the default", () => {
+test("every layout algorithm picks attachment points and manual choices win", () => {
   const { services, close } = createTestContext();
   try {
     const workspace = createWorkspace(services);
@@ -366,11 +366,18 @@ test("hierarchical views pick attachment points; manual choices win; other layou
     expect(manual?.sourceHandle).toBe("b");
     expect(back.id).not.toBe(forward.id);
 
-    services.views.update(workspace.id, view.id, { settings: { autoLayoutAlgorithm: "grid" } });
-    for (const edge of build(view.id).edges) {
-      if (edge.id === forward.id) continue;
-      expect(edge.sourceHandle).toBe("r");
-      expect(edge.targetHandle).toBe("l");
+    // Every layout algorithm gets the automatic choice, not only hierarchical.
+    for (const algorithm of ["grid", "force", "radial"] as const) {
+      services.views.update(workspace.id, view.id, {
+        settings: { autoLayoutAlgorithm: algorithm },
+      });
+      const others = build(view.id).edges.filter((edge) => edge.id !== forward.id);
+      const used = build(view.id).edges.flatMap((edge) => [
+        `${edge.source}:${edge.sourceHandle}`,
+        `${edge.target}:${edge.targetHandle}`,
+      ]);
+      expect(others.length).toBe(1);
+      expect(new Set(used).size).toBe(used.length);
     }
   } finally {
     close();

@@ -306,19 +306,19 @@ export type AttachmentAnchor = z.infer<typeof AttachmentAnchorSchema>;
 export const ViewRelationshipPresentationSchema = z.object({
   sourceSide: AttachmentSideSchema.nullable()
     .optional()
-    .describe("Source attachment side; null chooses automatically on hierarchical views."),
+    .describe("Source attachment side; null chooses automatically."),
   targetSide: AttachmentSideSchema.nullable()
     .optional()
-    .describe("Target attachment side; null chooses automatically on hierarchical views."),
+    .describe("Target attachment side; null chooses automatically."),
   sourceAnchor: AttachmentAnchorSchema.nullable()
     .optional()
     .describe(
-      "Source point along sourceSide: 0.25, 0.5 or 0.75 of that side. Null chooses automatically on hierarchical views, otherwise the center.",
+      "Source point along sourceSide: 0.25, 0.5 or 0.75 of that side. Null chooses automatically.",
     ),
   targetAnchor: AttachmentAnchorSchema.nullable()
     .optional()
     .describe(
-      "Target point along targetSide: 0.25, 0.5 or 0.75 of that side. Null chooses automatically on hierarchical views, otherwise the center.",
+      "Target point along targetSide: 0.25, 0.5 or 0.75 of that side. Null chooses automatically.",
     ),
   labelOffset: ControlPointSchema.nullable()
     .optional()

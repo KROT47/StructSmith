@@ -649,7 +649,7 @@
     "targetSide": "Strona celu",
     "sourceAnchor": "Punkt źródła",
     "targetAnchor": "Punkt celu",
-    "attachmentsHelp": "W widokach hierarchicznych boki i punkty ustawione na Auto są wybierane na podstawie bieżącego położenia elementów. Zaznacz połączenie i przeciągnij jego koniec na jeden z trzech punktów na boku tego samego elementu (25%, 50% lub 75% długości boku), aby go zablokować. W innych układach używany jest środek, o ile nie ustawiono punktu. Aby zmienić architekturę, użyj powyższych pól źródła i celu.",
+    "attachmentsHelp": "Boki i punkty ustawione na Auto są wybierane na podstawie bieżącego położenia elementów w każdym układzie. Zaznacz połączenie i przeciągnij jego koniec na jeden z trzech punktów na boku tego samego elementu (25%, 50% lub 75% długości boku), aby go zablokować. Aby zmienić architekturę, użyj powyższych pól źródła i celu.",
     "color": "Kolor (hex)",
     "strokeWidth": "Grubość linii",
     "lineStyle": "Wzór linii",

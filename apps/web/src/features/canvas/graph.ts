@@ -105,20 +105,13 @@ function resolveViewEdges(
   ).filter((edge) => !(hidesLiftedRelationships(view) && edge.implied));
 }
 
-/**
- * Input for the attachment search, or null when the view's layout algorithm
- * keeps the fixed right-to-left (or bottom-to-top) default.
- */
+/** Input for the attachment search, whatever the view's layout algorithm. */
 export function prepareAttachmentInput({
   view,
   elements,
   relationships,
   views,
-}: Pick<
-  BuildInput,
-  "view" | "elements" | "relationships" | "views"
->): AttachmentSearchInput | null {
-  if (view.settings.autoLayoutAlgorithm !== "dagre") return null;
+}: Pick<BuildInput, "view" | "elements" | "relationships" | "views">): AttachmentSearchInput {
   const byId = new Map(elements.map((element) => [element.id, element]));
   const visible = view.elements.filter((entry) => byId.has(entry.elementId) && !entry.hidden);
   const visibleIds = new Set(visible.map((entry) => entry.elementId));
@@ -165,8 +158,7 @@ export function prepareAttachmentInput({
 }
 
 /** Same geometry and manual choices give the same key, whatever else changed. */
-export function attachmentSignature(input: AttachmentSearchInput | null): string {
-  if (!input) return "";
+export function attachmentSignature(input: AttachmentSearchInput): string {
   return JSON.stringify([
     input.direction,
     input.routing,
@@ -192,8 +184,7 @@ export function attachmentSignature(input: AttachmentSearchInput | null): string
 export function computeAttachments(
   input: Pick<BuildInput, "view" | "elements" | "relationships" | "views">,
 ): ReadonlyMap<string, Attachment> {
-  const prepared = prepareAttachmentInput(input);
-  return prepared ? assignAttachments(prepared) : new Map();
+  return assignAttachments(prepareAttachmentInput(input));
 }
 
 /** Risk indicators stay subtle — the canvas must not turn into a christmas tree. */

@@ -160,12 +160,15 @@ describe("Canvas relationship presentation", () => {
         elementIds: [source.id, target.id],
         settings: {
           autoLayoutDirection: "TB",
-          // Hierarchical views choose attachment points themselves.
-          autoLayoutAlgorithm: "grid",
           relationshipRouting: "curved",
           showRelationshipLabels: false,
         },
       }).result;
+      // Stack the cards so the natural top-to-bottom attachment is also the best one.
+      services.views.saveLayout(workspace.id, view.id, [
+        { elementId: source.id, x: 0, y: 0 },
+        { elementId: target.id, x: 0, y: 320 },
+      ]);
       const model = services.model.get(workspace.id);
 
       const graph = buildGraph({
