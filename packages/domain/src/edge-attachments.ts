@@ -75,6 +75,13 @@ const ANCHORS: readonly AttachmentPoint[] = [0.25, 0.5, 0.75];
 const SIDES: readonly AttachmentSide[] = ["right", "left", "bottom", "top"];
 const STUB = 24;
 const GRID_CELL = 200;
+/** A box spanning more cells than this is kept apart instead of indexed. */
+const MAX_GRID_CELLS = 1024;
+/** Above this many free links the search narrows so huge diagrams stay responsive. */
+const FAST_EDGES = 1200;
+const FAST_CANDIDATES = 3;
+/** Coordinates beyond this are treated as invalid input. */
+const MAX_COORDINATE = 1e7;
 const SAMPLES = 16;
 const FACING_AWAY_PENALTY = 200;
 const COMBO_CANDIDATES = 6;
@@ -454,20 +461,34 @@ function collinearOverlap(a: Point, b: Point, c: Point, d: Point): number {
 class Grid<T extends { box: Rect; mark: number }> {
   private stamp = 0;
   private cells = new Map<number, Set<T>>();
+  private all = new Set<T>();
+  /** Items too large to index cell by cell; every query sees them. */
+  private oversize = new Set<T>();
 
-  private keys(box: Rect): number[] {
-    const keys: number[] = [];
+  /** Cell keys of a box, or null when it is not finite or spans too many cells. */
+  private keys(box: Rect): number[] | null {
     const x0 = Math.floor(box.x / GRID_CELL);
     const x1 = Math.floor((box.x + box.width) / GRID_CELL);
     const y0 = Math.floor(box.y / GRID_CELL);
     const y1 = Math.floor((box.y + box.height) / GRID_CELL);
-    for (let x = x0; x <= x1; x++)
+    if (![x0, x1, y0, y1].every(Number.isFinite)) return null;
+    if ((x1 - x0 + 1) * (y1 - y0 + 1) > MAX_GRID_CELLS) return null;
+    if (Math.max(Math.abs(x0), Math.abs(x1), Math.abs(y0), Math.abs(y1)) > 30000) return null;
+    const keys: number[] = [];
+    for (let x = x0; x <= x1; x++) {
       for (let y = y0; y <= y1; y++) keys.push((x + 32768) * 65536 + (y + 32768));
+    }
     return keys;
   }
 
   insert(item: T) {
-    for (const key of this.keys(item.box)) {
+    this.all.add(item);
+    const keys = this.keys(item.box);
+    if (!keys) {
+      this.oversize.add(item);
+      return;
+    }
+    for (const key of keys) {
       const cell = this.cells.get(key);
       if (cell) cell.add(item);
       else this.cells.set(key, new Set([item]));
@@ -475,13 +496,22 @@ class Grid<T extends { box: Rect; mark: number }> {
   }
 
   remove(item: T) {
-    for (const key of this.keys(item.box)) this.cells.get(key)?.delete(item);
+    this.all.delete(item);
+    const keys = this.keys(item.box);
+    if (!keys) {
+      this.oversize.delete(item);
+      return;
+    }
+    for (const key of keys) this.cells.get(key)?.delete(item);
   }
 
   query(box: Rect): T[] {
+    const keys = this.keys(box);
+    // A box this large may touch anything: fall back to a full scan.
+    if (!keys) return [...this.all];
     const found: T[] = [];
     const stamp = ++this.stamp;
-    for (const key of this.keys(box)) {
+    for (const key of keys) {
       const cell = this.cells.get(key);
       if (!cell) continue;
       for (const item of cell) {
@@ -489,6 +519,11 @@ class Grid<T extends { box: Rect; mark: number }> {
         item.mark = stamp;
         found.push(item);
       }
+    }
+    for (const item of this.oversize) {
+      if (item.mark === stamp) continue;
+      item.mark = stamp;
+      found.push(item);
     }
     return found;
   }
@@ -548,6 +583,7 @@ interface Context {
   routing: AttachmentRouting;
   labelSizes: Map<string, ReturnType<typeof estimateLabelSize>>;
   thorough: boolean;
+  fast: boolean;
 }
 
 const portKey = (nodeId: string, side: AttachmentSide, anchor: number) =>
@@ -849,9 +885,14 @@ interface Choice {
 /** Best assignment for the group's edges, taken jointly for up to two edges. */
 function chooseForGroup(context: Context, group: readonly AttachmentEdge[]): Choice {
   const edges = group;
-  const limit = edges.length === 2 ? PAIR_CANDIDATES : COMBO_CANDIDATES;
-  const variants =
-    edges.length === 2
+  const limit = context.fast
+    ? FAST_CANDIDATES
+    : edges.length === 2
+      ? PAIR_CANDIDATES
+      : COMBO_CANDIDATES;
+  const variants = context.fast
+    ? 0
+    : edges.length === 2
       ? context.thorough
         ? THOROUGH_PAIR_VARIANTS
         : PAIR_VARIANTS
@@ -965,9 +1006,15 @@ const isFullyFixed = (edge: AttachmentEdge) =>
  */
 export function assignAttachments(input: AssignAttachmentsInput): Map<string, Attachment> {
   const result = new Map<string, Attachment>();
-  const nodes = new Map(input.nodes.map((node) => [node.id, node] as const));
+  // Cards with unusable geometry cannot hold an attachment; links to them keep the default.
+  const usable = input.nodes.filter((node) =>
+    [node.x, node.y, node.width, node.height].every(
+      (value) => Number.isFinite(value) && Math.abs(value) <= MAX_COORDINATE,
+    ),
+  );
+  const nodes = new Map(usable.map((node) => [node.id, node] as const));
   const nodeGrid = new Grid<{ box: Rect; mark: number; node: AttachmentNode }>();
-  for (const node of [...input.nodes].sort((a, b) => (a.id < b.id ? -1 : 1))) {
+  for (const node of [...usable].sort((a, b) => (a.id < b.id ? -1 : 1))) {
     nodeGrid.insert({ box: node, mark: 0, node });
   }
   const context: Context = {
@@ -982,13 +1029,22 @@ export function assignAttachments(input: AssignAttachmentsInput): Map<string, At
     routing: input.routing,
     labelSizes: new Map(),
     thorough: false,
+    fast: false,
   };
 
+  const seen = new Set<string>();
   const edges = input.edges
     .filter(
       (edge) => edge.source !== edge.target && nodes.has(edge.source) && nodes.has(edge.target),
     )
-    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+    // A repeated id would corrupt the bookkeeping; the first one wins.
+    .filter((edge) => !seen.has(edge.id) && seen.add(edge.id))
+    .map((edge) =>
+      edge.controlPoints.every((p) => Number.isFinite(p.x) && Number.isFinite(p.y))
+        ? edge
+        : { ...edge, controlPoints: [] },
+    );
 
   // Fully manual edges first: they occupy their ports and paths unchanged.
   const free: AttachmentEdge[] = [];
@@ -1038,6 +1094,7 @@ export function assignAttachments(input: AssignAttachmentsInput): Map<string, At
     );
 
   context.thorough = ordered.length <= THOROUGH_GROUPS;
+  context.fast = free.length > FAST_EDGES;
   const choices = new Map<string, Choice>();
   for (const { key, group } of ordered) {
     const choice = chooseForGroup(context, group);
@@ -1047,7 +1104,7 @@ export function assignAttachments(input: AssignAttachmentsInput): Map<string, At
 
   // Rip up each group in turn and route it again around the others.
   const deadline = performance.now() + (input.budgetMs ?? 8);
-  const passes = input.maxPasses ?? 3;
+  const passes = context.fast ? 0 : (input.maxPasses ?? 3);
   for (let pass = 0; pass < passes; pass++) {
     let changed = false;
     for (const { key, group } of ordered) {
