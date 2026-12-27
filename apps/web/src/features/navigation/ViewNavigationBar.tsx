@@ -1,5 +1,5 @@
 import type { ArchitectureElement, ArchitectureView } from "@structsmith/contracts";
-import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
@@ -73,19 +73,16 @@ export function ViewNavigationBar({
             <ChevronRight className="h-3 w-3 text-muted-foreground" />
           </span>
         ))}
-        <span aria-current="page" className="shrink-0 font-medium">
-          {current?.name}
-        </span>
         {current && (
           <Button
-            size="icon"
+            size="sm"
             variant="ghost"
-            className="h-7 w-7 shrink-0"
-            aria-label={t("inspector.viewSettings")}
+            className="shrink-0"
+            aria-current="page"
             title={t("inspector.viewSettings")}
             onClick={onEditView}
           >
-            <Settings2 className="h-3.5 w-3.5" />
+            {current.name}
           </Button>
         )}
       </div>
