@@ -35,6 +35,9 @@ export const OPERATION_KINDS = [
   "setLayout",
   "autoLayoutView",
   "resetViewPresentation",
+  "createTour",
+  "updateTour",
+  "deleteTour",
   "createRecord",
   "updateRecord",
   "deleteRecord",
@@ -104,6 +107,8 @@ export function modelingGuide() {
       ],
       relationshipBehavior:
         "Visible relationships are derived from the semantic model. Descendant relationships may be lifted and grouped; explicit view relationship entries only customize visibility and routing.",
+      tourBehavior:
+        "A tour is a view-owned ordered walkthrough. Each step lists relationshipIds highlighted together and an optional label. Relationships must be shown on the view (lifted ones count). tour_update replaces the whole step list, so read tour_list first. Deleted relationships leave their steps automatically.",
       boundaryBehavior:
         "Each view owns its boundary tree. The view boundaryLayer selects which layer is rendered and used by boundary-aware layout; showBoundaries controls rendering without deleting boundaries or memberships. Add elements to the view before assigning them to a boundary. Elements with no boundary in the active layer remain ordinary items in the view; 'Items in view' is a UI grouping, not a boundary object.",
       settings: {

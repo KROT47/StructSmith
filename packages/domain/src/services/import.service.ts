@@ -63,6 +63,12 @@ function checkDocumentReferences(document: WorkspaceDocument): void {
       requireReference(entry.viewId === view.id && relationships.has(entry.relationshipId));
     }
     for (const boundary of view.boundaries) requireReference(boundary.viewId === view.id);
+    requireReference(
+      new Set(view.tours?.map((tour) => tour.id)).size === (view.tours?.length ?? 0),
+    );
+    for (const step of view.tours?.flatMap((tour) => tour.steps) ?? []) {
+      for (const id of step.relationshipIds) requireReference(relationships.has(id));
+    }
   }
   for (const boundary of allBoundaries) {
     requireReference(views.has(boundary.viewId));
@@ -210,6 +216,14 @@ export class ImportService {
             ...view,
             id: viewId,
             workspaceId: newId,
+            tours: view.tours?.map((tour) => ({
+              ...tour,
+              id: mapId(tour.id),
+              steps: tour.steps.map((step) => ({
+                ...step,
+                relationshipIds: step.relationshipIds.map(mapId),
+              })),
+            })),
             scopeElementId: view.scopeElementId ? mapId(view.scopeElementId) : null,
             elements: view.elements.map((entry) => ({
               ...entry,

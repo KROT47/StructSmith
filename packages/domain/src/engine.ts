@@ -38,6 +38,7 @@ import {
 import { computeLayout, estimateElementSize } from "./layout";
 import type { Repositories } from "./ports";
 import { checkParent, descendantsOf, wouldCreateCycle } from "./rules";
+import { removeRelationshipsFromTours } from "./tours";
 
 /* ------------------------------------------------------------------ */
 /* Helpers                                                             */
@@ -207,9 +208,9 @@ export function deleteElement(
   }
 
   for (const target of targets) {
-    for (const relationshipId of repos.relationships.deleteByElement(target.id)) {
-      repos.views.removeRelationshipEverywhere(relationshipId);
-    }
+    const removed = repos.relationships.deleteByElement(target.id);
+    for (const relationshipId of removed) repos.views.removeRelationshipEverywhere(relationshipId);
+    removeRelationshipsFromTours(repos, workspace.id, removed);
     repos.views.removeElementEverywhere(target.id);
     repos.records.removeElementLinks(target.id);
     repos.boundaries.removeElementMemberships(target.id);
@@ -497,6 +498,7 @@ export function deleteRelationship(
     repos.views.removeRelationshipEverywhere(id);
     repos.relationships.delete(id);
   }
+  removeRelationshipsFromTours(repos, workspace.id, removed);
   return removed;
 }
 

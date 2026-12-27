@@ -52,6 +52,8 @@ export interface BoundaryNodeData extends Record<string, unknown> {
 export interface RelationshipEdgeData extends Record<string, unknown> {
   /** The relationship to select and edit when this edge is picked. */
   relationship: ArchitectureRelationship;
+  /** Every relationship drawn by this line. */
+  relationshipIds: string[];
   /** True when the edge stands in for relationships between hidden descendants. */
   implied: boolean;
   label: string;
@@ -287,6 +289,7 @@ export function buildGraph({
       zIndex: 10,
       data: {
         relationship: first,
+        relationshipIds: edge.relationships.map((item) => item.id),
         implied: edge.implied,
         label,
         derivedDescription: edge.derivedDescription,

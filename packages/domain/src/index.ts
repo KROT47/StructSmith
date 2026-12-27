@@ -13,4 +13,5 @@ export * from "./presets";
 export * from "./rules";
 export * from "./services/index";
 export { restoreDocument, writeSnapshot } from "./services/snapshot.service";
+export * from "./tours";
 export * from "./validation";

@@ -42,6 +42,9 @@ import { useEditorStore } from "@/store/editor";
 import { useHistoryStore } from "@/store/history";
 import type { ViewLocation } from "../navigation/history";
 import { useCopyAgentReference } from "../reference/useCopyAgentReference";
+import { type TourHighlight, TourHighlightContext } from "../tours/highlight";
+import { moveStep, useOpenTour, useTourStore } from "../tours/store";
+import { TourBar } from "../tours/TourBar";
 import { BoundaryNode } from "./BoundaryNode";
 import { buildPasteOperations, createDiagramClipboard, type DiagramCopyMode } from "./clipboard";
 import { ElementNode } from "./ElementNode";
@@ -236,13 +239,110 @@ export function Canvas({
         focusRelationshipId === relationshipIdOf(edge),
     })),
   );
+  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
+  const openTour = useOpenTour(view);
+  const draftIds = useTourStore((state) => state.draft.relationshipIds);
+  const toggleArrow = useTourStore((state) => state.toggleArrow);
+  const setTourStep = useTourStore((state) => state.setStep);
+  const tour = openTour?.tour;
+  const tourStep = openTour?.step ?? null;
+  const tourHighlight = useMemo<TourHighlight | null>(() => {
+    if (!tour) return null;
+    const step = tourStep === null ? null : tour.steps[tourStep];
+    // With no step shown and nothing picked yet, the whole path of the tour stands out.
+    // Picking arrows for a new step brings the rest of the diagram back.
+    const overview = !step && draftIds.length === 0;
+    const ids = new Set(
+      step
+        ? step.relationshipIds
+        : overview
+          ? tour.steps.flatMap((item) => item.relationshipIds)
+          : draftIds,
+    );
+    return {
+      mode: step ? "play" : "compose",
+      ids,
+      picked: new Set(step ? [] : draftIds),
+      dim: Boolean(step) || (overview && ids.size > 0),
+      toggle: toggleArrow,
+    };
+  }, [tour, tourStep, draftIds, toggleArrow]);
+  const touring = tourHighlight !== null;
+  const tourLength = tour?.steps.length ?? 0;
+
+  // Opening a tour drops the selection: the panel shows the tour, and no key
+  // press may delete something that is no longer visibly selected.
+  useEffect(() => {
+    if (!touring) return;
+    clearSelection();
+    setMenu(null);
+    setNodes((current) =>
+      current.map((node) => (node.selected ? { ...node, selected: false } : node)),
+    );
+    setEdges((current) =>
+      current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
+    );
+  }, [touring, clearSelection]);
+
+  // An unsaved step asks for a second Escape; changing it asks again.
+  const draft = useTourStore((state) => state.draft);
+  const closeTour = useTourStore((state) => state.closeTour);
+  const warnedDraft = useRef<typeof draft | null>(null);
+
+  // Arrow keys walk the tour. The capture phase keeps them from moving cards.
+  useEffect(() => {
+    if (!touring) return;
+    const onKeyDown = (event: KeyboardEvent): void => {
+      const target = event.target as HTMLElement | null;
+      if (
+        event.metaKey ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        target?.closest(
+          "input, textarea, [contenteditable='true'], [role='dialog'], [role='menu'], [role='listbox'], [role='combobox']",
+        )
+      )
+        return;
+      const delta =
+        event.key === "ArrowRight" || event.key === "ArrowDown"
+          ? 1
+          : event.key === "ArrowLeft" || event.key === "ArrowUp"
+            ? -1
+            : null;
+      const isEscape = event.key === "Escape";
+      // An open context menu takes Escape for itself.
+      if (delta === null && !(isEscape && !menu)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (delta !== null) setTourStep(view.id, moveStep(tourStep, delta, tourLength));
+      else if (tourStep !== null) setTourStep(view.id, null);
+      else {
+        const unsaved =
+          draft.relationshipIds.length > 0 || draft.label !== "" || draft.editing !== null;
+        if (unsaved && warnedDraft.current !== draft) {
+          warnedDraft.current = draft;
+          toast.warning(t("tours.unsavedStep"));
+        } else closeTour(view.id);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [touring, tourStep, tourLength, setTourStep, closeTour, draft, menu, t, view.id]);
+
   // Overlapping paths must not intercept a selected connector's reconnect
   // handles. Keep it above other edges while staying below the cards (20+).
   const layeredEdges = useMemo(
-    () => edges.map((edge) => (edge.selected ? { ...edge, zIndex: 11 } : edge)),
-    [edges],
+    () =>
+      edges.map((edge) => {
+        const lit = edge.data?.relationshipIds.some((id) => tourHighlight?.ids.has(id));
+        const raised = edge.selected || lit ? { ...edge, zIndex: 11 } : edge;
+        return tourHighlight
+          ? { ...raised, selectable: false, deletable: false, reconnectable: false }
+          : raised;
+      }),
+    [edges, tourHighlight],
   );
-  const [menu, setMenu] = useState<{ x: number; y: number; items: ContextMenuItem[] } | null>(null);
   const pendingLayout = useRef(new Map<string, { x: number; y: number }>());
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dragOrigins = useRef(new Map<string, { x: number; y: number }>());
@@ -1251,6 +1351,19 @@ export function Canvas({
     selection,
   ]);
 
+  // Everything but the highlighted arrows and their ends steps back.
+  const shownNodes = useMemo(() => {
+    if (!tourHighlight?.dim) return allNodes;
+    const ends = new Set(
+      edges
+        .filter((edge) => edge.data?.relationshipIds.some((id) => tourHighlight.ids.has(id)))
+        .flatMap((edge) => [edge.source, edge.target]),
+    );
+    return allNodes.map((node) =>
+      ends.has(node.id) ? node : { ...node, className: "tour-dimmed" },
+    );
+  }, [allNodes, edges, tourHighlight]);
+
   return (
     <div
       ref={frameRef}
@@ -1262,143 +1375,153 @@ export function Canvas({
         event.dataTransfer.dropEffect = "copy";
       }}
     >
-      <OpenDerivedRelationshipContext.Provider value={openDerivedRelationship}>
-        <ReactFlow
-          nodes={allNodes}
-          edges={layeredEdges}
-          nodeTypes={nodeTypes}
-          edgeTypes={edgeTypes}
-          onNodesChange={onNodesChange}
-          onNodeDragStart={onNodeDragStart}
-          onNodeDrag={onNodeDrag}
-          onNodeDragStop={onNodeDragStop}
-          onEdgesChange={onEdgesChange}
-          onConnect={onConnect}
-          connectionMode={ConnectionMode.Loose}
-          onReconnectStart={(_event, edge) => {
-            reconnectingEdge.current = edge as FlowEdge;
-          }}
-          onReconnectEnd={() => {
-            reconnectingEdge.current = null;
-          }}
-          isValidConnection={(connection) => {
-            const edge = reconnectingEdge.current;
-            return edge
-              ? connection.source === edge.source && connection.target === edge.target
-              : connection.source !== connection.target;
-          }}
-          onReconnect={(edge, connection) => {
-            if (connection.source !== edge.source || connection.target !== edge.target) return;
-            applyOperations.mutate({
-              label: t("relationshipPresentation.updated"),
-              operations: [
-                {
-                  op: "setViewRelationships",
-                  viewId: view.id,
-                  relationships: [
-                    {
-                      relationshipId: relationshipIdOf(edge),
-                      ...attachmentFromHandles(connection.sourceHandle, connection.targetHandle),
-                    },
-                  ],
-                },
-              ],
-            });
-          }}
-          reconnectRadius={14}
-          onSelectionChange={onSelectionChange}
-          onNodeClick={onNodeClick}
-          onNodeDoubleClick={(event, node) => {
-            if (
-              connectFrom ||
-              Date.now() < ignoreDetailsUntil.current ||
-              event.ctrlKey ||
-              event.metaKey ||
-              event.altKey ||
-              event.shiftKey ||
-              (event.target as HTMLElement).closest(
-                "button, input, textarea, a, .react-flow__handle",
+      <TourHighlightContext.Provider value={tourHighlight}>
+        <OpenDerivedRelationshipContext.Provider value={openDerivedRelationship}>
+          <ReactFlow
+            nodes={shownNodes}
+            nodesConnectable={!touring}
+            onEdgeClick={(_event, edge) => {
+              if (tourHighlight?.mode !== "compose") return;
+              toggleArrow((edge.data as RelationshipEdgeData).relationshipIds);
+            }}
+            edges={layeredEdges}
+            nodeTypes={nodeTypes}
+            edgeTypes={edgeTypes}
+            onNodesChange={onNodesChange}
+            onNodeDragStart={onNodeDragStart}
+            onNodeDrag={onNodeDrag}
+            onNodeDragStop={onNodeDragStop}
+            onEdgesChange={onEdgesChange}
+            onConnect={onConnect}
+            connectionMode={ConnectionMode.Loose}
+            onReconnectStart={(_event, edge) => {
+              reconnectingEdge.current = edge as FlowEdge;
+            }}
+            onReconnectEnd={() => {
+              reconnectingEdge.current = null;
+            }}
+            isValidConnection={(connection) => {
+              const edge = reconnectingEdge.current;
+              return edge
+                ? connection.source === edge.source && connection.target === edge.target
+                : connection.source !== connection.target;
+            }}
+            onReconnect={(edge, connection) => {
+              if (connection.source !== edge.source || connection.target !== edge.target) return;
+              applyOperations.mutate({
+                label: t("relationshipPresentation.updated"),
+                operations: [
+                  {
+                    op: "setViewRelationships",
+                    viewId: view.id,
+                    relationships: [
+                      {
+                        relationshipId: relationshipIdOf(edge),
+                        ...attachmentFromHandles(connection.sourceHandle, connection.targetHandle),
+                      },
+                    ],
+                  },
+                ],
+              });
+            }}
+            reconnectRadius={14}
+            onSelectionChange={onSelectionChange}
+            onNodeClick={onNodeClick}
+            onNodeDoubleClick={(event, node) => {
+              if (
+                connectFrom ||
+                Date.now() < ignoreDetailsUntil.current ||
+                event.ctrlKey ||
+                event.metaKey ||
+                event.altKey ||
+                event.shiftKey ||
+                (event.target as HTMLElement).closest(
+                  "button, input, textarea, a, .react-flow__handle",
+                )
               )
-            )
-              return;
-            const elementId = node.type === "boundary" ? node.data.elementId : node.id;
-            if (elementId) onOpenDetails(String(elementId));
-          }}
-          zoomOnDoubleClick={false}
-          // Two-finger trackpad and mouse-wheel movement pans on both axes, in
-          // step with the gesture. Pinch, and the primary modifier plus scroll,
-          // still change the scale.
-          zoomOnScroll={false}
-          zoomOnPinch
-          panOnScroll
-          panOnScrollMode={PanOnScrollMode.Free}
-          panOnScrollSpeed={1}
-          onNodeContextMenu={onNodeContextMenu}
-          onEdgeContextMenu={onEdgeContextMenu}
-          onEdgeDoubleClick={(event, edge) => {
-            const source = (edge.data as RelationshipEdgeData | undefined)?.derivedFrom;
-            if (!source) return;
-            if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-            event.preventDefault();
-            event.stopPropagation();
-            openDerivedRelationship(source);
-          }}
-          onPaneClick={(event) => {
-            setMenu(null);
-            clearSelection();
-            setNodes((current) =>
-              current.map((node) => (node.selected ? { ...node, selected: false } : node)),
-            );
-            setEdges((current) =>
-              current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
-            );
-            if (
-              event.detail === 2 &&
-              !event.ctrlKey &&
-              !event.metaKey &&
-              !event.altKey &&
-              !event.shiftKey
-            )
-              onUp();
-          }}
-          onBeforeDelete={() => Promise.resolve(allowDelete?.() ?? true)}
-          onDelete={deleteSelection}
-          selectionMode={SelectionMode.Partial}
-          panOnDrag
-          selectionKeyCode={SELECTION_KEYS}
-          multiSelectionKeyCode={SELECTION_KEYS}
-          // A selected boundary covers a large area. Keep the explicit graph
-          // layering (boundaries < edges < elements) so cards remain clickable.
-          elevateNodesOnSelect={false}
-          snapToGrid={view.settings.snapToGrid}
-          snapGrid={[16, 16]}
-          minZoom={0.15}
-          maxZoom={2.5}
-          defaultViewport={initialViewport.current}
-          fitView={!initialViewport.current}
-          fitViewOptions={{ padding: 0.2 }}
-          proOptions={{ hideAttribution: false }}
-          deleteKeyCode={["Delete", "Backspace"]}
-        >
-          <Background
-            variant={BackgroundVariant.Dots}
-            gap={18}
-            size={1}
-            color="var(--canvas-dot)"
-          />
-          <Controls showInteractive={false} position="bottom-left" />
-          <MiniMap
-            pannable
-            zoomable
-            position="bottom-right"
-            nodeStrokeWidth={2}
-            style={{ width: MINIMAP_WIDTH, height: MINIMAP_HEIGHT }}
-            maskColor="color-mix(in oklch, var(--foreground) 16%, transparent)"
-            maskStrokeColor="var(--foreground)"
-            maskStrokeWidth={1}
-          />
-        </ReactFlow>
-      </OpenDerivedRelationshipContext.Provider>
+                return;
+              const elementId = node.type === "boundary" ? node.data.elementId : node.id;
+              if (elementId) onOpenDetails(String(elementId));
+            }}
+            zoomOnDoubleClick={false}
+            // Two-finger trackpad and mouse-wheel movement pans on both axes, in
+            // step with the gesture. Pinch, and the primary modifier plus scroll,
+            // still change the scale.
+            zoomOnScroll={false}
+            zoomOnPinch
+            panOnScroll
+            panOnScrollMode={PanOnScrollMode.Free}
+            panOnScrollSpeed={1}
+            onNodeContextMenu={onNodeContextMenu}
+            onEdgeContextMenu={(event, edge) => {
+              if (touring) event.preventDefault();
+              else onEdgeContextMenu(event, edge);
+            }}
+            onEdgeDoubleClick={(event, edge) => {
+              const source = (edge.data as RelationshipEdgeData | undefined)?.derivedFrom;
+              if (!source || touring) return;
+              if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              openDerivedRelationship(source);
+            }}
+            onPaneClick={(event) => {
+              setMenu(null);
+              clearSelection();
+              setNodes((current) =>
+                current.map((node) => (node.selected ? { ...node, selected: false } : node)),
+              );
+              setEdges((current) =>
+                current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
+              );
+              if (
+                event.detail === 2 &&
+                !event.ctrlKey &&
+                !event.metaKey &&
+                !event.altKey &&
+                !event.shiftKey
+              )
+                onUp();
+            }}
+            onBeforeDelete={() => Promise.resolve(allowDelete?.() ?? true)}
+            onDelete={deleteSelection}
+            selectionMode={SelectionMode.Partial}
+            panOnDrag
+            selectionKeyCode={SELECTION_KEYS}
+            multiSelectionKeyCode={SELECTION_KEYS}
+            // A selected boundary covers a large area. Keep the explicit graph
+            // layering (boundaries < edges < elements) so cards remain clickable.
+            elevateNodesOnSelect={false}
+            snapToGrid={view.settings.snapToGrid}
+            snapGrid={[16, 16]}
+            minZoom={0.15}
+            maxZoom={2.5}
+            defaultViewport={initialViewport.current}
+            fitView={!initialViewport.current}
+            fitViewOptions={{ padding: 0.2 }}
+            proOptions={{ hideAttribution: false }}
+            deleteKeyCode={touring ? null : ["Delete", "Backspace"]}
+          >
+            <Background
+              variant={BackgroundVariant.Dots}
+              gap={18}
+              size={1}
+              color="var(--canvas-dot)"
+            />
+            <Controls showInteractive={false} position="bottom-left" />
+            <MiniMap
+              pannable
+              zoomable
+              position="bottom-right"
+              nodeStrokeWidth={2}
+              style={{ width: MINIMAP_WIDTH, height: MINIMAP_HEIGHT }}
+              maskColor="color-mix(in oklch, var(--foreground) 16%, transparent)"
+              maskStrokeColor="var(--foreground)"
+              maskStrokeWidth={1}
+            />
+          </ReactFlow>
+        </OpenDerivedRelationshipContext.Provider>
+      </TourHighlightContext.Provider>
 
       {selection.type === "elements" && selection.ids.length > 1 && (
         <div className="absolute left-1/2 top-14 flex w-max max-w-[calc(100%_-_1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-md border border-border bg-card/95 p-2 shadow-lg backdrop-blur-sm">
@@ -1449,7 +1572,8 @@ export function Canvas({
       )}
 
       {menu && <NodeContextMenu {...menu} onClose={() => setMenu(null)} />}
-      <RelationshipLegend edges={edges} />
+      <RelationshipLegend edges={edges} raised={touring} />
+      {tour && <TourBar viewId={view.id} tour={tour} step={tourStep} />}
     </div>
   );
 }

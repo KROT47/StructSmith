@@ -15,6 +15,7 @@ import type {
   RecordKind,
   RecordStatus,
   Severity,
+  Tour,
   ViewElement,
   ViewKind,
   ViewRelationship,
@@ -211,6 +212,7 @@ function viewSettings(kind: string, settingsJson: string): ViewSettings {
 }
 
 export function toView(row: Row<typeof views>): ArchitectureView {
+  const tours = parseJson<Tour[]>(row.toursJson, []);
   return {
     id: row.id,
     workspaceId: row.workspaceId,
@@ -220,6 +222,7 @@ export function toView(row: Row<typeof views>): ArchitectureView {
     kind: row.kind as ViewKind,
     scopeElementId: row.scopeElementId,
     settings: viewSettings(row.kind, row.settingsJson),
+    ...(tours.length ? { tours } : {}),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -235,6 +238,7 @@ export function fromView(view: ArchitectureView): Row<typeof views> {
     description: view.description,
     scopeElementId: view.scopeElementId,
     settingsJson: JSON.stringify(view.settings),
+    toursJson: JSON.stringify(view.tours ?? []),
     createdAt: view.createdAt,
     updatedAt: view.updatedAt,
   };

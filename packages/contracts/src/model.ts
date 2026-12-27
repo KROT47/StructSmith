@@ -374,6 +374,40 @@ export const ViewRelationshipSchema = z.object({
 });
 export type ViewRelationship = z.infer<typeof ViewRelationshipSchema>;
 
+/* ------------------------------------------------------------------ */
+/* Tours                                                               */
+/* ------------------------------------------------------------------ */
+
+export const TourStepSchema = z.object({
+  relationshipIds: z
+    .array(IdSchema)
+    .min(1)
+    .max(100)
+    .describe(
+      "Relationships highlighted together on this step. Each must be shown on the view, directly or lifted onto visible ancestors.",
+    ),
+  label: z.string().max(500).nullable().optional().describe("Optional caption of the step."),
+});
+export type TourStep = z.infer<typeof TourStepSchema>;
+
+const tourSteps = z.array(TourStepSchema).max(200).describe("Ordered steps of the walkthrough.");
+
+export const TourSchema = z.object({ id: IdSchema, name, steps: tourSteps });
+export type Tour = z.infer<typeof TourSchema>;
+
+export const CreateTourSchema = z.object({
+  id: IdSchema.optional(),
+  name: name.describe("Human-readable tour name."),
+  steps: tourSteps.optional(),
+});
+export type CreateTourInput = z.infer<typeof CreateTourSchema>;
+
+export const UpdateTourSchema = z.object({
+  name: name.optional(),
+  steps: tourSteps.optional().describe("Replaces all steps when supplied."),
+});
+export type UpdateTourInput = z.infer<typeof UpdateTourSchema>;
+
 export const ArchitectureViewSchema = z.object({
   id: IdSchema,
   workspaceId: IdSchema,
@@ -383,6 +417,8 @@ export const ArchitectureViewSchema = z.object({
   kind: ViewKindSchema,
   scopeElementId: IdSchema.nullable(),
   settings: ViewSettingsSchema,
+  /** Omitted when the view has no tours, so existing documents stay unchanged. */
+  tours: z.array(TourSchema).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

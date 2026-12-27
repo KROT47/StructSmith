@@ -1,8 +1,16 @@
 import { useTranslation } from "react-i18next";
+import { cn } from "@/lib/utils";
 import type { FlowEdge } from "./graph";
 import { relationshipLineStyle } from "./RelationshipEdge";
 
-export function RelationshipLegend({ edges }: { edges: readonly FlowEdge[] }) {
+export function RelationshipLegend({
+  edges,
+  raised = false,
+}: {
+  edges: readonly FlowEdge[];
+  /** Moves the legend above a bar at the bottom of the diagram. */
+  raised?: boolean;
+}) {
   const { t } = useTranslation();
   const entries = new Map<string, NonNullable<FlowEdge["data"]>["placement"]>();
   for (const edge of edges) {
@@ -31,7 +39,10 @@ export function RelationshipLegend({ edges }: { edges: readonly FlowEdge[] }) {
   return (
     <aside
       aria-label={t("relationshipPresentation.legend")}
-      className="pointer-events-none absolute bottom-3 left-14 max-w-[240px] rounded-md border border-border bg-card/95 p-2 text-[11px] shadow-sm"
+      className={cn(
+        "pointer-events-none absolute left-14 max-w-[240px] rounded-md border border-border bg-card/95 p-2 text-[11px] shadow-sm",
+        raised ? "bottom-36" : "bottom-3",
+      )}
     >
       <div className="mb-1 font-semibold">{t("relationshipPresentation.legend")}</div>
       <ul className="space-y-1">

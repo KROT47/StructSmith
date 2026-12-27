@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { useApplyOperations } from "@/hooks/useApi";
 import { cn } from "@/lib/utils";
 import { useEditorStore } from "@/store/editor";
+import { useTourArrow } from "../tours/highlight";
 import type { RelationshipEdgeData } from "./graph";
 import { pathThroughControlPoints, pointOnRelationshipPath } from "./relationshipGeometry";
 
@@ -80,7 +81,11 @@ function RelationshipEdgeComponent({
   const activeElementId = useEditorStore((state) =>
     state.selection.type === "element" ? state.selection.id : null,
   );
-  const focus = relationshipFocus(activeElementId, source, target);
+  const { tour, lit, picked, dimmed, pick } = useTourArrow(data?.relationshipIds ?? []);
+  // While a tour is open, only the tour decides what stands out.
+  const focus = lit
+    ? "connected"
+    : relationshipFocus(tour ? null : activeElementId, source, target);
   const pathOptions = {
     sourceX,
     sourceY,
@@ -116,8 +121,9 @@ function RelationshipEdgeComponent({
     relationship?.interactionStyle ?? "sync",
     placement?.lineStyle,
   );
-  const color =
-    placement?.color ?? (selected || focus === "connected" ? "var(--primary)" : "var(--edge)");
+  const color = lit
+    ? "var(--primary)"
+    : (placement?.color ?? (selected || focus === "connected" ? "var(--primary)" : "var(--edge)"));
   const strokeWidth = placement?.strokeWidth ?? (data?.implied ? 1.1 : 1.4);
   const startArrow = placement?.startArrow ?? "none";
   const endArrow = placement?.endArrow ?? "closed";
@@ -186,12 +192,12 @@ function RelationshipEdgeComponent({
           strokeDasharray:
             lineStyle === "dashed" ? "5 4" : lineStyle === "dotted" ? "1 4" : undefined,
           stroke: color,
-          opacity: focus === "dimmed" ? 0.7 : 1,
+          opacity: dimmed ? 0.12 : focus === "dimmed" ? 0.7 : 1,
           filter: focus === "connected" ? "drop-shadow(0 0 3px var(--primary))" : undefined,
           transition: "stroke 150ms, stroke-width 150ms, opacity 150ms, filter 150ms",
         }}
       />
-      {label && (data?.showLabel !== false || selected) && (
+      {label && (data?.showLabel !== false || selected || lit) && (
         <EdgeLabelRenderer>
           <Button
             variant="outline"
@@ -206,21 +212,23 @@ function RelationshipEdgeComponent({
                 ? t("relationshipPresentation.derivedMarker")
                 : t("relationshipPresentation.labelHelp")
             }
-            disabled={!data?.editable}
+            disabled={!tour && !data?.editable}
+            aria-pressed={tour?.mode === "compose" ? picked : undefined}
             onClick={(event) => {
               event.stopPropagation();
-              if (relationship) select({ type: "relationship", id: relationship.id });
+              if (tour) pick();
+              else if (relationship) select({ type: "relationship", id: relationship.id });
             }}
             onDoubleClick={(event) => {
               const source = data?.derivedFrom;
-              if (!source || !openDerived || labelDragged.current) return;
+              if (tour || !source || !openDerived || labelDragged.current) return;
               if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
               event.preventDefault();
               event.stopPropagation();
               openDerived(source);
             }}
             onPointerDown={(event) => {
-              if (event.button !== 0 || !data?.editable) return;
+              if (event.button !== 0 || tour || !data?.editable) return;
               event.stopPropagation();
               labelDragged.current = false;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -264,7 +272,7 @@ function RelationshipEdgeComponent({
                 ArrowUp: [0, -1],
                 ArrowDown: [0, 1],
               }[event.key];
-              if (!delta) return;
+              if (!delta || tour) return;
               event.preventDefault();
               event.stopPropagation();
               if (relationship) select({ type: "relationship", id: relationship.id });
@@ -283,7 +291,7 @@ function RelationshipEdgeComponent({
             style={{
               transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)`,
               backgroundColor: relationshipLabelBackground(focus),
-              opacity: focus === "dimmed" ? 0.75 : 1,
+              opacity: dimmed ? 0.12 : focus === "dimmed" ? 0.75 : 1,
               // A little extra space on the right for the asterisk. Same vertical
               // padding as any other label. Inline so the button size variant
               // cannot reclaim it.

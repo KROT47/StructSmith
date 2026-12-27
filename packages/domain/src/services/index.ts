@@ -8,6 +8,7 @@ import { ModelService } from "./model.service";
 import { RecordService } from "./record.service";
 import { RelationshipService } from "./relationship.service";
 import { SnapshotService } from "./snapshot.service";
+import { TourService } from "./tour.service";
 import { ViewService } from "./view.service";
 import { WorkspaceService } from "./workspace.service";
 
@@ -18,6 +19,7 @@ export interface Services {
   boundaries: BoundaryService;
   relationships: RelationshipService;
   views: ViewService;
+  tours: TourService;
   records: RecordService;
   model: ModelService;
   snapshots: SnapshotService;
@@ -43,6 +45,7 @@ export function createServices(
     boundaries: new BoundaryService(context),
     relationships: new RelationshipService(context),
     views: new ViewService(context),
+    tours: new TourService(context),
     records: new RecordService(context),
     model: new ModelService(context),
     snapshots: new SnapshotService(context),
@@ -60,6 +63,7 @@ export {
   RecordService,
   RelationshipService,
   SnapshotService,
+  TourService,
   ViewService,
   WorkspaceService,
 };

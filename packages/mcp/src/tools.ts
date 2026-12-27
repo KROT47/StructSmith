@@ -5,6 +5,7 @@ import {
   CreateElementSchema,
   CreateRecordSchema,
   CreateRelationshipSchema,
+  CreateTourSchema,
   CreateViewSchema,
   CreateWorkspaceSchema,
   ImportMermaidRequestSchema,
@@ -16,6 +17,7 @@ import {
   UpdateElementSchema,
   UpdateRecordSchema,
   UpdateRelationshipSchema,
+  UpdateTourSchema,
   UpdateViewSchema,
   UpdateWorkspaceSchema,
   ViewRelationshipPatchSchema,
@@ -386,6 +388,81 @@ export function registerTools(
           expectedRevision: input.expectedRevision,
           source: "mcp",
           cascade: input.cascade,
+        }),
+      );
+    },
+    true,
+  );
+
+  server.registerTool(
+    "tour_list",
+    {
+      description: describe("tour_list"),
+      inputSchema: { viewId },
+      annotations: readOnlyAnnotations,
+    },
+    ({ viewId }) => json(services.tours.list(viewId)),
+  );
+
+  registerWrite(
+    "tour_create",
+    { workspaceId, viewId, expectedRevision, data: CreateTourSchema },
+    (args: unknown) => {
+      const input = z
+        .object({
+          workspaceId: z.string(),
+          viewId: z.string(),
+          expectedRevision: z.number().int().optional(),
+          data: CreateTourSchema,
+        })
+        .parse(args);
+      return json(
+        services.tours.create(input.workspaceId, input.viewId, input.data, {
+          expectedRevision: input.expectedRevision,
+          source: "mcp",
+        }),
+      );
+    },
+  );
+
+  registerWrite(
+    "tour_update",
+    { workspaceId, viewId, expectedRevision, tourId: z.string(), data: UpdateTourSchema },
+    (args: unknown) => {
+      const input = z
+        .object({
+          workspaceId: z.string(),
+          viewId: z.string(),
+          expectedRevision: z.number().int().optional(),
+          tourId: z.string(),
+          data: UpdateTourSchema,
+        })
+        .parse(args);
+      return json(
+        services.tours.update(input.workspaceId, input.viewId, input.tourId, input.data, {
+          expectedRevision: input.expectedRevision,
+          source: "mcp",
+        }),
+      );
+    },
+  );
+
+  registerWrite(
+    "tour_delete",
+    { workspaceId, viewId, expectedRevision, tourId: z.string() },
+    (args: unknown) => {
+      const input = z
+        .object({
+          workspaceId: z.string(),
+          viewId: z.string(),
+          expectedRevision: z.number().int().optional(),
+          tourId: z.string(),
+        })
+        .parse(args);
+      return json(
+        services.tours.delete(input.workspaceId, input.viewId, input.tourId, {
+          expectedRevision: input.expectedRevision,
+          source: "mcp",
         }),
       );
     },

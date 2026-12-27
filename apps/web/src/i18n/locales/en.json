@@ -676,5 +676,37 @@
       "open": "Open",
       "closed": "Filled"
     }
+  },
+  "tours": {
+    "unsavedStep": "The step is not saved. Press Esc again to close the tour without it.",
+    "previous": "Previous step",
+    "next": "Next step",
+    "position": "Step {{number}} of {{count}}",
+    "title": "Tours",
+    "new": "New tour",
+    "defaultName": "Tour {{number}}",
+    "name": "Tour name",
+    "close": "Close tour",
+    "stepCount_one": "{{count}} step",
+    "stepCount_other": "{{count}} steps",
+    "keysHint": "Arrow keys move between steps. Esc returns to the whole tour, then closes it.",
+    "stepNumber": "Step {{number}}",
+    "editingStep": "Editing step {{number}}",
+    "pickArrows": "Click arrows on the diagram to add them to this step.",
+    "caption": "Caption (optional)",
+    "confirmStep": "Confirm step",
+    "saveStep": "Save step",
+    "newStep": "Add a step",
+    "editStep": "Edit",
+    "deleteStep": "Delete",
+    "removeArrow": "Remove {{name}} from the step",
+    "notOnView": "not on this view",
+    "delete": "Delete tour",
+    "confirmDelete": "Click again to delete",
+    "added": "Added tour",
+    "renamed": "Renamed tour",
+    "deleted": "Deleted tour",
+    "stepSaved": "Saved tour step",
+    "stepDeleted": "Deleted tour step"
   }
 }

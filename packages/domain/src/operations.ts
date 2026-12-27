@@ -6,6 +6,7 @@ import type {
 import * as engine from "./engine";
 import { badRequest } from "./errors";
 import type { Repositories } from "./ports";
+import { createTour, deleteTour, updateTour } from "./tours";
 
 type Applied = { op: string; ref?: string; id?: string };
 
@@ -74,6 +75,41 @@ export function applyOperations(
           operation.cascade,
         );
         applied.push({ op: operation.op, id: ids[0] });
+        break;
+      }
+      case "createTour": {
+        const tour = createTour(repos, workspace.id, refs.resolve(operation.viewId), {
+          ...operation.data,
+          steps: operation.data.steps?.map((step) => ({
+            ...step,
+            relationshipIds: refs.resolveAll(step.relationshipIds),
+          })),
+        });
+        refs.set(operation.ref, tour.id);
+        applied.push({ op: operation.op, ref: operation.ref, id: tour.id });
+        break;
+      }
+      case "updateTour": {
+        const tour = updateTour(
+          repos,
+          workspace.id,
+          refs.resolve(operation.viewId),
+          refs.resolve(operation.tourId),
+          {
+            ...operation.data,
+            steps: operation.data.steps?.map((step) => ({
+              ...step,
+              relationshipIds: refs.resolveAll(step.relationshipIds),
+            })),
+          },
+        );
+        applied.push({ op: operation.op, id: tour.id });
+        break;
+      }
+      case "deleteTour": {
+        const id = refs.resolve(operation.tourId);
+        deleteTour(repos, workspace.id, refs.resolve(operation.viewId), id);
+        applied.push({ op: operation.op, id });
         break;
       }
       case "createBoundary": {

@@ -1,5 +1,6 @@
 import type { ValidationIssue, ValidationResult, WorkspaceDocument } from "@structsmith/contracts";
 import { checkParent, wouldCreateCycle } from "./rules";
+import { relationshipsShownOnView } from "./tours";
 
 /**
  * Deterministic architecture validator (spec §41). Not every finding is an
@@ -124,6 +125,25 @@ export function validateDocument(document: WorkspaceDocument): ValidationResult 
         message: `View "${view.name}" is scoped to an element that no longer exists.`,
         viewId: view.id,
       });
+    }
+  }
+
+  for (const view of views) {
+    if (!view.tours?.length) continue;
+    const shown = relationshipsShownOnView(view, elements, relationships);
+    for (const tour of view.tours) {
+      const missing = tour.steps
+        .flatMap((step) => step.relationshipIds)
+        .filter((id) => !shown.has(id));
+      for (const relationshipId of new Set(missing)) {
+        issues.push({
+          level: "warning",
+          code: "TOUR_RELATIONSHIP_NOT_ON_VIEW",
+          message: `Tour "${tour.name}" highlights a relationship that view "${view.name}" does not show.`,
+          relationshipId,
+          viewId: view.id,
+        });
+      }
     }
   }
 

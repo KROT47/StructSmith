@@ -220,3 +220,8 @@ html.suppress-page-selection textarea,
 html.suppress-page-selection [contenteditable="true"] {
   user-select: text;
 }
+
+/* Everything outside the highlighted tour arrows. */
+.react-flow__node.tour-dimmed {
+  opacity: 0.25;
+}

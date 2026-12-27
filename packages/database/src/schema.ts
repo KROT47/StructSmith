@@ -134,6 +134,7 @@ export const views = sqliteTable(
       onDelete: "set null",
     }),
     settingsJson: text("settings_json").notNull().default("{}"),
+    toursJson: text("tours_json").notNull().default("[]"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },

@@ -38,6 +38,9 @@ import { useEditorStore } from "@/store/editor";
 import { iconFor } from "../icons";
 import { DetailViewAction } from "../navigation/DetailNavigation";
 import { CopyReferenceButton } from "../reference/CopyReferenceButton";
+import { useOpenTour } from "../tours/store";
+import { TourList } from "../tours/TourList";
+import { TourPanel } from "../tours/TourPanel";
 import { PropertyEditor } from "./PropertyEditor";
 import { RelationshipPresentation } from "./RelationshipPresentation";
 import { TagEditor } from "./TagEditor";
@@ -75,6 +78,7 @@ export function Inspector({
   const { t } = useTranslation();
   const selection = useEditorStore((state) => state.selection);
   const applyOperations = useApplyOperations(workspaceId);
+  const openTour = useOpenTour(view);
 
   const element =
     selection.type === "element" ? elements.find((item) => item.id === selection.id) : undefined;
@@ -121,184 +125,199 @@ export function Inspector({
 
       <ScrollArea className={cn("min-h-0 flex-1", collapsed && "hidden")}>
         <div className="space-y-4 p-3 pb-10">
-          {element && <DetailViewAction elementId={element.id} />}
-          {element && (
-            <ElementInspector
-              key={element.id}
-              element={element}
-              elements={elements}
-              boundaries={boundaries}
-              boundaryLayer={view?.settings.boundaryLayer ?? "deployment"}
-              records={records}
+          {openTour && view ? (
+            <TourPanel
+              key={openTour.tour.id}
               workspaceId={workspaceId}
-              viewId={view?.id}
-              onPatch={(data, label) =>
-                applyOperations.mutate({
-                  label,
-                  operations: [{ op: "updateElement", elementId: element.id, data }],
-                })
-              }
-              onBoundaryChange={(nextBoundaryId) => {
-                const layer = view?.settings.boundaryLayer ?? "deployment";
-                const current = boundaries.find(
-                  (candidate) =>
-                    candidate.layer === layer && candidate.elementIds.includes(element.id),
-                );
-                if (!nextBoundaryId && !current) return;
-                applyOperations.mutate({
-                  label: t("boundaries.membershipChanged"),
-                  operations: nextBoundaryId
-                    ? [
-                        ...(view && !view.elements.some((entry) => entry.elementId === element.id)
+              view={view}
+              tour={openTour.tour}
+              step={openTour.step}
+              elements={elements}
+              relationships={relationships}
+            />
+          ) : (
+            <>
+              {element && <DetailViewAction elementId={element.id} />}
+              {element && (
+                <ElementInspector
+                  key={element.id}
+                  element={element}
+                  elements={elements}
+                  boundaries={boundaries}
+                  boundaryLayer={view?.settings.boundaryLayer ?? "deployment"}
+                  records={records}
+                  workspaceId={workspaceId}
+                  viewId={view?.id}
+                  onPatch={(data, label) =>
+                    applyOperations.mutate({
+                      label,
+                      operations: [{ op: "updateElement", elementId: element.id, data }],
+                    })
+                  }
+                  onBoundaryChange={(nextBoundaryId) => {
+                    const layer = view?.settings.boundaryLayer ?? "deployment";
+                    const current = boundaries.find(
+                      (candidate) =>
+                        candidate.layer === layer && candidate.elementIds.includes(element.id),
+                    );
+                    if (!nextBoundaryId && !current) return;
+                    applyOperations.mutate({
+                      label: t("boundaries.membershipChanged"),
+                      operations: nextBoundaryId
+                        ? [
+                            ...(view &&
+                            !view.elements.some((entry) => entry.elementId === element.id)
+                              ? [
+                                  {
+                                    op: "setViewElements" as const,
+                                    viewId: view.id,
+                                    elementIds: [element.id],
+                                    mode: "add" as const,
+                                  },
+                                  {
+                                    op: "setLayout" as const,
+                                    viewId: view.id,
+                                    entries: [{ elementId: element.id, hidden: false }],
+                                  },
+                                ]
+                              : []),
+                            {
+                              op: "setBoundaryMembers",
+                              boundaryId: nextBoundaryId,
+                              elementIds: [element.id],
+                              mode: "add",
+                            },
+                          ]
+                        : current
                           ? [
                               {
-                                op: "setViewElements" as const,
-                                viewId: view.id,
+                                op: "setBoundaryMembers",
+                                boundaryId: current.id,
                                 elementIds: [element.id],
-                                mode: "add" as const,
+                                mode: "remove",
                               },
+                            ]
+                          : [],
+                    });
+                  }}
+                />
+              )}
+
+              {relationship && (
+                <>
+                  <RelationshipInspector
+                    key={relationship.id}
+                    relationship={relationship}
+                    derivedDescription={derivedDescriptionFor(
+                      view,
+                      views,
+                      elements,
+                      relationships,
+                      relationship.id,
+                    )}
+                    elements={elements.filter((element) =>
+                      view?.elements.some((entry) => entry.elementId === element.id),
+                    )}
+                    workspaceId={workspaceId}
+                    viewId={view?.id}
+                    onPatch={(data, label) =>
+                      applyOperations.mutate({
+                        label,
+                        operations: [
+                          { op: "updateRelationship", relationshipId: relationship.id, data },
+                        ],
+                      })
+                    }
+                  />
+                  {view && (
+                    <RelationshipPresentation
+                      key={`${view.id}:${relationship.id}`}
+                      view={view}
+                      relationshipId={relationship.id}
+                    />
+                  )}
+                </>
+              )}
+
+              {boundary && (
+                <BoundaryInspector
+                  key={boundary.id}
+                  boundary={boundary}
+                  boundaries={boundaries}
+                  elements={elements}
+                  workspaceId={workspaceId}
+                  viewId={view?.id}
+                  onPatch={(data) =>
+                    applyOperations.mutate({
+                      label: t("boundaries.updated"),
+                      operations: [{ op: "updateBoundary", boundaryId: boundary.id, data }],
+                    })
+                  }
+                  onMemberChange={(elementId, member) =>
+                    applyOperations.mutate({
+                      label: t("boundaries.membershipChanged"),
+                      operations: [
+                        {
+                          op: "setBoundaryMembers",
+                          boundaryId: boundary.id,
+                          elementIds: [elementId],
+                          mode: member ? "add" : "remove",
+                        },
+                      ],
+                    })
+                  }
+                />
+              )}
+
+              {selection.type === "elements" && (
+                <p className="text-xs text-muted-foreground">
+                  {t("inspector.multipleSelected", { count: selection.ids.length })}
+                </p>
+              )}
+
+              {!element && !relationship && !boundary && selection.type !== "elements" && view && (
+                <ViewInspector
+                  key={view.id}
+                  view={view}
+                  workspaceId={workspaceId}
+                  renamePending={applyOperations.isPending}
+                  onRename={(name) =>
+                    applyOperations.mutate({
+                      label: t("views.renamed"),
+                      operations: [{ op: "updateView", viewId: view.id, data: { name } }],
+                    })
+                  }
+                  onPatch={(settings) =>
+                    applyOperations.mutate({
+                      label: settings.autoLayoutAlgorithm
+                        ? t("inspector.layoutAlgorithm")
+                        : settings.autoLayoutDirection
+                          ? t("inspector.layoutDirection")
+                          : t("inspector.viewSettings"),
+                      operations: [
+                        { op: "updateView", viewId: view.id, data: { settings } },
+                        ...(settings.autoLayoutDirection || settings.autoLayoutAlgorithm
+                          ? [
                               {
-                                op: "setLayout" as const,
+                                op: "autoLayoutView" as const,
                                 viewId: view.id,
-                                entries: [{ elementId: element.id, hidden: false }],
+                                direction:
+                                  settings.autoLayoutDirection ?? view.settings.autoLayoutDirection,
+                                algorithm:
+                                  settings.autoLayoutAlgorithm ?? view.settings.autoLayoutAlgorithm,
                               },
                             ]
                           : []),
-                        {
-                          op: "setBoundaryMembers",
-                          boundaryId: nextBoundaryId,
-                          elementIds: [element.id],
-                          mode: "add",
-                        },
-                      ]
-                    : current
-                      ? [
-                          {
-                            op: "setBoundaryMembers",
-                            boundaryId: current.id,
-                            elementIds: [element.id],
-                            mode: "remove",
-                          },
-                        ]
-                      : [],
-                });
-              }}
-            />
-          )}
-
-          {relationship && (
-            <>
-              <RelationshipInspector
-                key={relationship.id}
-                relationship={relationship}
-                derivedDescription={derivedDescriptionFor(
-                  view,
-                  views,
-                  elements,
-                  relationships,
-                  relationship.id,
-                )}
-                elements={elements.filter((element) =>
-                  view?.elements.some((entry) => entry.elementId === element.id),
-                )}
-                workspaceId={workspaceId}
-                viewId={view?.id}
-                onPatch={(data, label) =>
-                  applyOperations.mutate({
-                    label,
-                    operations: [
-                      { op: "updateRelationship", relationshipId: relationship.id, data },
-                    ],
-                  })
-                }
-              />
-              {view && (
-                <RelationshipPresentation
-                  key={`${view.id}:${relationship.id}`}
-                  view={view}
-                  relationshipId={relationship.id}
+                      ],
+                    })
+                  }
                 />
               )}
+
+              {!element && !relationship && !boundary && !view && (
+                <p className="text-xs text-muted-foreground">{t("inspector.nothingSelected")}</p>
+              )}
             </>
-          )}
-
-          {boundary && (
-            <BoundaryInspector
-              key={boundary.id}
-              boundary={boundary}
-              boundaries={boundaries}
-              elements={elements}
-              workspaceId={workspaceId}
-              viewId={view?.id}
-              onPatch={(data) =>
-                applyOperations.mutate({
-                  label: t("boundaries.updated"),
-                  operations: [{ op: "updateBoundary", boundaryId: boundary.id, data }],
-                })
-              }
-              onMemberChange={(elementId, member) =>
-                applyOperations.mutate({
-                  label: t("boundaries.membershipChanged"),
-                  operations: [
-                    {
-                      op: "setBoundaryMembers",
-                      boundaryId: boundary.id,
-                      elementIds: [elementId],
-                      mode: member ? "add" : "remove",
-                    },
-                  ],
-                })
-              }
-            />
-          )}
-
-          {selection.type === "elements" && (
-            <p className="text-xs text-muted-foreground">
-              {t("inspector.multipleSelected", { count: selection.ids.length })}
-            </p>
-          )}
-
-          {!element && !relationship && !boundary && selection.type !== "elements" && view && (
-            <ViewInspector
-              key={view.id}
-              view={view}
-              workspaceId={workspaceId}
-              renamePending={applyOperations.isPending}
-              onRename={(name) =>
-                applyOperations.mutate({
-                  label: t("views.renamed"),
-                  operations: [{ op: "updateView", viewId: view.id, data: { name } }],
-                })
-              }
-              onPatch={(settings) =>
-                applyOperations.mutate({
-                  label: settings.autoLayoutAlgorithm
-                    ? t("inspector.layoutAlgorithm")
-                    : settings.autoLayoutDirection
-                      ? t("inspector.layoutDirection")
-                      : t("inspector.viewSettings"),
-                  operations: [
-                    { op: "updateView", viewId: view.id, data: { settings } },
-                    ...(settings.autoLayoutDirection || settings.autoLayoutAlgorithm
-                      ? [
-                          {
-                            op: "autoLayoutView" as const,
-                            viewId: view.id,
-                            direction:
-                              settings.autoLayoutDirection ?? view.settings.autoLayoutDirection,
-                            algorithm:
-                              settings.autoLayoutAlgorithm ?? view.settings.autoLayoutAlgorithm,
-                          },
-                        ]
-                      : []),
-                  ],
-                })
-              }
-            />
-          )}
-
-          {!element && !relationship && !boundary && !view && (
-            <p className="text-xs text-muted-foreground">{t("inspector.nothingSelected")}</p>
           )}
         </div>
       </ScrollArea>
@@ -1165,6 +1184,8 @@ function ViewInspector({
           </Select>
         </Field>
       </div>
+
+      <TourList view={view} workspaceId={workspaceId} />
     </div>
   );
 }

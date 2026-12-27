@@ -5,6 +5,7 @@ import {
   CreateElementSchema,
   CreateRecordSchema,
   CreateRelationshipSchema,
+  CreateTourSchema,
   CreateViewSchema,
   IdSchema,
   LayoutEntrySchema,
@@ -12,6 +13,7 @@ import {
   UpdateElementSchema,
   UpdateRecordSchema,
   UpdateRelationshipSchema,
+  UpdateTourSchema,
   UpdateViewSchema,
   ValidationResultSchema,
   ViewRelationshipPatchSchema,
@@ -170,6 +172,26 @@ export const ResetViewPresentationOpSchema = z.object({
   ),
 });
 
+export const CreateTourOpSchema = z.object({
+  op: z.literal("createTour"),
+  ref,
+  viewId: IdSchema,
+  data: CreateTourSchema,
+});
+
+export const UpdateTourOpSchema = z.object({
+  op: z.literal("updateTour"),
+  viewId: IdSchema,
+  tourId: IdSchema,
+  data: UpdateTourSchema,
+});
+
+export const DeleteTourOpSchema = z.object({
+  op: z.literal("deleteTour"),
+  viewId: IdSchema,
+  tourId: IdSchema,
+});
+
 export const CreateRecordOpSchema = z.object({
   op: z.literal("createRecord"),
   ref,
@@ -206,6 +228,9 @@ export const ArchitectureOperationSchema = z.discriminatedUnion("op", [
   SetLayoutOpSchema,
   AutoLayoutViewOpSchema,
   ResetViewPresentationOpSchema,
+  CreateTourOpSchema,
+  UpdateTourOpSchema,
+  DeleteTourOpSchema,
   CreateRecordOpSchema,
   UpdateRecordOpSchema,
   DeleteRecordOpSchema,

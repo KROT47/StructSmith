@@ -124,6 +124,25 @@ export const MCP_TOOLS: readonly McpToolInfo[] = [
   },
 
   {
+    name: "tour_list",
+    description:
+      "List a view's tours: ordered walkthroughs that highlight relationships step by step.",
+    mutating: false,
+  },
+  {
+    name: "tour_create",
+    description:
+      "Create a tour of a view. Each step highlights one or more relationships shown on that view and may carry a caption.",
+    mutating: true,
+  },
+  {
+    name: "tour_update",
+    description: "Rename a tour or replace its ordered steps.",
+    mutating: true,
+  },
+  { name: "tour_delete", description: "Delete a tour of a view.", mutating: true },
+
+  {
     name: "record_list",
     description: "List presales records (risks, assumptions, …).",
     mutating: false,
