@@ -48,8 +48,25 @@ export function shouldGoBackOnDeleteKey(
   return isPlainDeleteKey(event) && !hasDeletableDiagramSelection(nodes, edges);
 }
 
+/** Shift+Backspace steps forward again, under the same empty-selection rule. */
+export function shouldGoForwardOnDeleteKey(
+  event: DeleteKeyEvent,
+  nodes: readonly DiagramDeleteTarget[],
+  edges: readonly DiagramDeleteTarget[],
+): boolean {
+  return (
+    Boolean(event.shiftKey) &&
+    event.key === "Backspace" &&
+    !event.repeat &&
+    !event.metaKey &&
+    !event.ctrlKey &&
+    !event.altKey &&
+    !hasDeletableDiagramSelection(nodes, edges)
+  );
+}
+
 /**
- * Delete/Backspace that steps back is still held when the previous view
+ * Delete/Backspace that steps back or forward is still held when the other view
  * restores its selection. Repeats of that key must not delete the restored
  * element. The guard stays shut until the key is released.
  */

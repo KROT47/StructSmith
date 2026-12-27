@@ -8,11 +8,13 @@ import {
 } from "@structsmith/domain";
 import {
   emptyNavigation,
+  hasNextView,
   hasPreviousView,
   leaveForView,
   rememberDescent,
   rememberLocation,
   rememberVisit,
+  returnToNextView,
   returnToPreviousView,
   type ViewLocation,
 } from "../apps/web/src/features/navigation/history";
@@ -307,4 +309,42 @@ test("back returns through visits while up only moves to the parent", () => {
   const withoutCamera = leaveForView(empty, "context", null, "notes", false);
   expect(withoutCamera.history).toEqual(["context"]);
   expect(withoutCamera.saved).toEqual({});
+});
+
+test("forward retraces what back returned from until a new move is made", () => {
+  const available = new Set(["context", "containers", "notes"]);
+  const location = (viewId: string, x: number): ViewLocation => ({
+    viewId,
+    viewport: { x, y: 0, zoom: 1 },
+    selection: { type: "none" },
+  });
+  let state = leaveForView(emptyNavigation(), "context", null, "containers", true);
+  state = leaveForView(state, "containers", null, "notes", false);
+  expect(hasNextView(state, "notes", available)).toBe(false);
+  expect(returnToNextView(state, "notes", null, available)).toEqual({ state, viewId: null });
+
+  state = returnToPreviousView(state, "notes", location("notes", 1), available).state;
+  state = returnToPreviousView(state, "containers", location("containers", 2), available).state;
+  expect(hasNextView(state, "context", available)).toBe(true);
+
+  const forward = returnToNextView(state, "context", location("context", 3), available);
+  expect(forward.viewId).toBe("containers");
+  expect(forward.state.history).toEqual(["context"]);
+  expect(forward.state.saved.context?.viewport.x).toBe(3);
+  const again = returnToNextView(forward.state, "containers", null, available);
+  expect(again.viewId).toBe("notes");
+  expect(again.state.history).toEqual(["context", "containers"]);
+  expect(hasNextView(again.state, "notes", available)).toBe(false);
+
+  const branched = leaveForView(forward.state, "containers", null, "context", false);
+  expect(hasNextView(branched, "context", available)).toBe(false);
+
+  const skipped = returnToNextView(
+    { ...emptyNavigation(), future: ["notes", "deleted"] },
+    "context",
+    null,
+    available,
+  );
+  expect(skipped.viewId).toBe("notes");
+  expect(skipped.state.future).toEqual([]);
 });

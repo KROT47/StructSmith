@@ -33,13 +33,16 @@ import { Inspector } from "@/features/inspector/Inspector";
 import {
   createDiagramDeleteGuard,
   shouldGoBackOnDeleteKey,
+  shouldGoForwardOnDeleteKey,
 } from "@/features/navigation/backShortcut";
 import { DetailNavigationContext } from "@/features/navigation/DetailNavigation";
 import { DetailViewDialog } from "@/features/navigation/DetailViewDialog";
 import {
   emptyNavigation,
+  hasNextView,
   hasPreviousView,
   leaveForView,
+  returnToNextView,
   returnToPreviousView,
   type ViewNavigation,
 } from "@/features/navigation/history";
@@ -163,7 +166,7 @@ function StudioContent({
 }) {
   const { t } = useTranslation();
   const flowRef = useRef<FlowApi | null>(null);
-  // The Delete/Backspace press that steps back is still down when the previous
+  // The Delete/Backspace press that steps back or forward is still down when the other
   // view restores its selection. Hold diagram deletion until that key is released.
   const diagramDeleteGuard = useRef(createDiagramDeleteGuard());
 
@@ -244,6 +247,8 @@ function StudioContent({
   const availableViewIds = useMemo(() => new Set(viewList.map((view) => view.id)), [viewList]);
   const canGoBack = hasPreviousView(navigation, activeViewId, availableViewIds);
 
+  const canGoForward = hasNextView(navigation, activeViewId, availableViewIds);
+
   const currentLocation = () => {
     const viewport = flowRef.current?.getViewport();
     return activeViewId && viewport
@@ -303,15 +308,16 @@ function StudioContent({
     const parent = ancestors.at(-1);
     if (parent) goUp(parent.id);
   };
-  const back = (): void => {
-    const current = currentLocation();
-    const returned = returnToPreviousView(navigation, activeViewId, current, availableViewIds);
+  const travel = (move: typeof returnToPreviousView): void => {
+    const returned = move(navigation, activeViewId, currentLocation(), availableViewIds);
     if (!returned.viewId) {
       if (returned.state !== navigation) setNavigation(returned.state);
       return;
     }
     showView(returned.viewId, returned.state);
   };
+  const back = (): void => travel(returnToPreviousView);
+  const forward = (): void => travel(returnToNextView);
   const openDetails = (elementId: string): void => {
     if (connectFrom) return;
     const element = elements.find((item) => item.id === elementId);
@@ -440,16 +446,24 @@ function StudioContent({
         return;
       }
       // Backspace/Delete remove the diagram selection. With nothing selected
-      // for deletion, the same keys step back through view history.
+      // for deletion, the same keys step back through view history, and
+      // Shift+Backspace steps forward again.
       if (
         !typing &&
         !target?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']")
       ) {
         const flow = flowRef.current;
-        if (shouldGoBackOnDeleteKey(event, flow?.getNodes() ?? [], flow?.getEdges() ?? [])) {
+        const nodes = flow?.getNodes() ?? [];
+        const edges = flow?.getEdges() ?? [];
+        const move = shouldGoBackOnDeleteKey(event, nodes, edges)
+          ? back
+          : shouldGoForwardOnDeleteKey(event, nodes, edges)
+            ? forward
+            : null;
+        if (move) {
           event.preventDefault();
           diagramDeleteGuard.current.hold();
-          back();
+          move();
           return;
         }
       }
@@ -580,6 +594,8 @@ function StudioContent({
                   ancestors={ancestors}
                   canGoBack={canGoBack}
                   onBack={back}
+                  canGoForward={canGoForward}
+                  onForward={forward}
                   onUp={goUp}
                   onEditView={() => {
                     flowRef.current?.setNodes((nodes) =>

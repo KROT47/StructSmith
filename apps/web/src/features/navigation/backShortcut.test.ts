@@ -4,6 +4,7 @@ import {
   hasDeletableDiagramSelection,
   isPlainDeleteKey,
   shouldGoBackOnDeleteKey,
+  shouldGoForwardOnDeleteKey,
 } from "./backShortcut";
 
 const press = (
@@ -77,4 +78,19 @@ test("a delete key used to go back cannot delete the selection restored on the p
   guard.hold();
   guard.release();
   expect(guard.allow()).toBe(true);
+});
+
+test("Shift+Backspace goes forward only when the diagram has nothing to delete", () => {
+  const empty: { selected?: boolean; deletable?: boolean }[] = [];
+  const shifted = press("Backspace", { shiftKey: true });
+  expect(shouldGoForwardOnDeleteKey(shifted, empty, empty)).toBe(true);
+  expect(shouldGoForwardOnDeleteKey(shifted, [{ selected: true }], empty)).toBe(false);
+  expect(shouldGoForwardOnDeleteKey(press("Backspace"), empty, empty)).toBe(false);
+  expect(shouldGoForwardOnDeleteKey(press("Delete", { shiftKey: true }), empty, empty)).toBe(false);
+  expect(
+    shouldGoForwardOnDeleteKey(press("Backspace", { shiftKey: true, repeat: true }), empty, empty),
+  ).toBe(false);
+  expect(
+    shouldGoForwardOnDeleteKey(press("Backspace", { shiftKey: true, metaKey: true }), empty, empty),
+  ).toBe(false);
 });

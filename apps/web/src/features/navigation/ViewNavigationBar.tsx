@@ -1,5 +1,5 @@
 import type { ArchitectureElement, ArchitectureView } from "@structsmith/contracts";
-import { ArrowLeft, ArrowUp, ChevronRight, Settings2 } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Settings2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 
@@ -9,6 +9,8 @@ export function ViewNavigationBar({
   ancestors,
   canGoBack,
   onBack,
+  canGoForward,
+  onForward,
   onUp,
   onEditView,
 }: {
@@ -17,6 +19,8 @@ export function ViewNavigationBar({
   ancestors: readonly ArchitectureView[];
   canGoBack: boolean;
   onBack: () => void;
+  canGoForward: boolean;
+  onForward: () => void;
   onUp: (viewId: string) => void;
   onEditView: () => void;
 }) {
@@ -40,6 +44,12 @@ export function ViewNavigationBar({
         <ArrowLeft className="h-3.5 w-3.5" />
         {t("navigation.back")}
       </Button>
+      {canGoForward && (
+        <Button size="sm" variant="ghost" onClick={onForward}>
+          <ArrowRight className="h-3.5 w-3.5" />
+          {t("navigation.forward")}
+        </Button>
+      )}
       <Button
         size="sm"
         variant="ghost"

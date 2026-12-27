@@ -23,6 +23,7 @@ export function KeyboardShortcutsDialog() {
     [t("navigation.openDetails"), t("navigation.doubleClick")],
     [t("navigation.up"), t("navigation.doubleClickBackground")],
     [t("navigation.backWhenIdle"), "Backspace / Delete"],
+    [t("navigation.forwardWhenIdle"), "Shift Backspace"],
     [t("shortcuts.marqueeSelection"), `${primary} + ${t("shortcuts.dragCanvas")}`],
     [t("shortcuts.copyWithConnections"), `${primary} C`],
     [t("shortcuts.paste"), `${primary} V`],
