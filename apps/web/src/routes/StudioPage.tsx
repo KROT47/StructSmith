@@ -31,9 +31,10 @@ import { KeyboardShortcutsDialog } from "@/features/command/KeyboardShortcutsDia
 import { Explorer } from "@/features/explorer/Explorer";
 import { Inspector } from "@/features/inspector/Inspector";
 import {
-  createDiagramDeleteGuard,
-  shouldGoBackOnDeleteKey,
-  shouldGoForwardOnDeleteKey,
+  deletableDiagramSelection,
+  isDiagramDeleteKey,
+  shouldGoBackOnKey,
+  shouldGoForwardOnKey,
 } from "@/features/navigation/backShortcut";
 import { DetailNavigationContext } from "@/features/navigation/DetailNavigation";
 import { DetailViewDialog } from "@/features/navigation/DetailViewDialog";
@@ -50,6 +51,7 @@ import { ViewNavigationBar } from "@/features/navigation/ViewNavigationBar";
 import { BottomPanel } from "@/features/panels/BottomPanel";
 import { StatusBar } from "@/features/panels/StatusBar";
 import { TopBar } from "@/features/topbar/TopBar";
+import { useTourStore } from "@/features/tours/store";
 import {
   useApplyOperations,
   useModel,
@@ -166,9 +168,6 @@ function StudioContent({
 }) {
   const { t } = useTranslation();
   const flowRef = useRef<FlowApi | null>(null);
-  // The Delete/Backspace press that steps back or forward is still down when the other
-  // view restores its selection. Hold diagram deletion until that key is released.
-  const diagramDeleteGuard = useRef(createDiagramDeleteGuard());
 
   const settings = useSettings();
   const workspaces = useWorkspaces();
@@ -445,9 +444,9 @@ function StudioContent({
         setShortcutsOpen(true);
         return;
       }
-      // Backspace/Delete remove the diagram selection. With nothing selected
-      // for deletion, the same keys step back through view history, and
-      // Shift+Backspace steps forward again.
+      // Backspace steps back through view history and Shift+Backspace forward.
+      // The primary modifier with Backspace, or Delete, removes the selection;
+      // Delete with nothing to remove also steps back.
       if (
         !typing &&
         !target?.closest("[role='dialog'], [role='alertdialog'], [role='menu'], [role='listbox']")
@@ -455,15 +454,25 @@ function StudioContent({
         const flow = flowRef.current;
         const nodes = flow?.getNodes() ?? [];
         const edges = flow?.getEdges() ?? [];
-        const move = shouldGoBackOnDeleteKey(event, nodes, edges)
+        const move = shouldGoBackOnKey(event, nodes, edges)
           ? back
-          : shouldGoForwardOnDeleteKey(event, nodes, edges)
+          : shouldGoForwardOnKey(event)
             ? forward
             : null;
         if (move) {
           event.preventDefault();
-          diagramDeleteGuard.current.hold();
           move();
+          return;
+        }
+        if (isDiagramDeleteKey(event, primary)) {
+          event.preventDefault();
+          // While a tour is being edited the diagram picks its arrows.
+          const open = activeViewId ? useTourStore.getState().open[activeViewId] : undefined;
+          const editingTour =
+            open?.editing && view.data?.tours?.some((tour) => tour.id === open.tourId);
+          if (!editingTour) {
+            void flow?.deleteElements(deletableDiagramSelection(nodes, edges));
+          }
           return;
         }
       }
@@ -503,20 +512,9 @@ function StudioContent({
       }
     };
 
-    const releaseDiagramDelete = (event: KeyboardEvent): void => {
-      diagramDeleteGuard.current.release(event.key);
-    };
-    const releaseDiagramDeleteOnBlur = (): void => {
-      diagramDeleteGuard.current.release();
-    };
-
     window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", releaseDiagramDelete);
-    window.addEventListener("blur", releaseDiagramDeleteOnBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", releaseDiagramDelete);
-      window.removeEventListener("blur", releaseDiagramDeleteOnBlur);
     };
   });
 
@@ -626,7 +624,6 @@ function StudioContent({
                           onOpenDetails={openDetails}
                           canOpenDetails={canOpenDetails}
                           onUp={up}
-                          allowDelete={() => diagramDeleteGuard.current.allow()}
                           onOpenDerivedRelationship={openDerivedRelationship}
                           focusRelationshipId={
                             pendingRelationshipFocus?.viewId === view.data.id

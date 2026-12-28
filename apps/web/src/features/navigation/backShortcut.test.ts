@@ -1,96 +1,52 @@
 import { expect, test } from "bun:test";
 import {
-  createDiagramDeleteGuard,
-  hasDeletableDiagramSelection,
-  isPlainDeleteKey,
-  shouldGoBackOnDeleteKey,
-  shouldGoForwardOnDeleteKey,
+  type DeleteKeyEvent,
+  deletableDiagramSelection,
+  isDiagramDeleteKey,
+  shouldGoBackOnKey,
+  shouldGoForwardOnKey,
 } from "./backShortcut";
 
-const press = (
-  key: string,
-  extra: {
-    repeat?: boolean;
-    metaKey?: boolean;
-    ctrlKey?: boolean;
-    altKey?: boolean;
-    shiftKey?: boolean;
-  } = {},
-) => ({ key, ...extra });
+const press = (key: string, extra: Omit<DeleteKeyEvent, "key"> = {}) => ({ key, ...extra });
+const empty: { selected?: boolean; deletable?: boolean }[] = [];
+const selected = [{ selected: true }];
 
-test("plain Backspace and Delete are the back shortcut", () => {
-  expect(isPlainDeleteKey(press("Backspace"))).toBe(true);
-  expect(isPlainDeleteKey(press("Delete"))).toBe(true);
-  expect(isPlainDeleteKey(press("Backspace", { repeat: true }))).toBe(false);
-  expect(isPlainDeleteKey(press("Backspace", { metaKey: true }))).toBe(false);
-  expect(isPlainDeleteKey(press("Delete", { ctrlKey: true }))).toBe(false);
-  expect(isPlainDeleteKey(press("Delete", { altKey: true }))).toBe(false);
-  expect(isPlainDeleteKey(press("Backspace", { shiftKey: true }))).toBe(false);
-  expect(isPlainDeleteKey(press("Escape"))).toBe(false);
-});
-
-test("only a selected deletable element or relationship blocks the back shortcut", () => {
+test("only selected deletable elements and relationships are removed", () => {
   const element = { selected: true };
   const boundary = { selected: true, deletable: false };
-  const relationship = { selected: true, deletable: true };
-  const merged = { selected: true, deletable: false };
   const idle = { selected: false };
 
-  expect(hasDeletableDiagramSelection([], [])).toBe(false);
-  expect(hasDeletableDiagramSelection([boundary], [])).toBe(false);
-  expect(hasDeletableDiagramSelection([idle], [merged])).toBe(false);
-  expect(hasDeletableDiagramSelection([], [merged])).toBe(false);
-  expect(hasDeletableDiagramSelection([element], [])).toBe(true);
-  expect(hasDeletableDiagramSelection([], [relationship])).toBe(true);
-  expect(hasDeletableDiagramSelection([boundary, element], [])).toBe(true);
+  expect(deletableDiagramSelection([boundary, element, idle], [boundary])).toEqual({
+    nodes: [element],
+    edges: [],
+  });
 });
 
-test("Backspace and Delete go back only when the diagram has nothing to delete", () => {
-  const empty: { selected?: boolean; deletable?: boolean }[] = [];
-  const selected = [{ selected: true }];
-  expect(shouldGoBackOnDeleteKey(press("Backspace"), empty, empty)).toBe(true);
-  expect(shouldGoBackOnDeleteKey(press("Delete"), empty, empty)).toBe(true);
-  expect(
-    shouldGoBackOnDeleteKey(press("Backspace"), [{ selected: true, deletable: false }], empty),
-  ).toBe(true);
-  expect(shouldGoBackOnDeleteKey(press("Backspace"), selected, empty)).toBe(false);
-  expect(shouldGoBackOnDeleteKey(press("Delete"), empty, selected)).toBe(false);
-  expect(shouldGoBackOnDeleteKey(press("Backspace", { metaKey: true }), empty, empty)).toBe(false);
-  expect(shouldGoBackOnDeleteKey(press("Enter"), empty, empty)).toBe(false);
+test("Delete and the primary modifier with Backspace remove the selection", () => {
+  expect(isDiagramDeleteKey(press("Delete"), false)).toBe(true);
+  expect(isDiagramDeleteKey(press("Backspace", { metaKey: true }), true)).toBe(true);
+  expect(isDiagramDeleteKey(press("Backspace", { ctrlKey: true }), true)).toBe(true);
+  expect(isDiagramDeleteKey(press("Backspace"), false)).toBe(false);
+  expect(isDiagramDeleteKey(press("Backspace", { metaKey: true, repeat: true }), true)).toBe(false);
+  expect(isDiagramDeleteKey(press("Delete", { repeat: true }), false)).toBe(false);
+  expect(isDiagramDeleteKey(press("Backspace", { metaKey: true, shiftKey: true }), true)).toBe(
+    false,
+  );
 });
 
-test("a delete key used to go back cannot delete the selection restored on the previous view", () => {
-  const guard = createDiagramDeleteGuard();
-  const restored = [{ selected: true }];
-  expect(guard.allow()).toBe(true);
-  expect(hasDeletableDiagramSelection(restored, [])).toBe(true);
-
-  guard.hold();
-  expect(guard.allow()).toBe(false);
-  guard.release("a");
-  expect(guard.allow()).toBe(false);
-  guard.release("Backspace");
-  expect(guard.allow()).toBe(true);
-
-  guard.hold();
-  guard.release("Delete");
-  expect(guard.allow()).toBe(true);
-  guard.hold();
-  guard.release();
-  expect(guard.allow()).toBe(true);
+test("plain Backspace always goes back, Delete only with nothing to remove", () => {
+  expect(shouldGoBackOnKey(press("Backspace"), selected, selected)).toBe(true);
+  expect(shouldGoBackOnKey(press("Delete"), empty, empty)).toBe(true);
+  expect(shouldGoBackOnKey(press("Delete"), empty, selected)).toBe(false);
+  expect(shouldGoBackOnKey(press("Backspace", { metaKey: true }), empty, empty)).toBe(false);
+  expect(shouldGoBackOnKey(press("Backspace", { repeat: true }), empty, empty)).toBe(false);
+  expect(shouldGoBackOnKey(press("Enter"), empty, empty)).toBe(false);
 });
 
-test("Shift+Backspace goes forward only when the diagram has nothing to delete", () => {
-  const empty: { selected?: boolean; deletable?: boolean }[] = [];
-  const shifted = press("Backspace", { shiftKey: true });
-  expect(shouldGoForwardOnDeleteKey(shifted, empty, empty)).toBe(true);
-  expect(shouldGoForwardOnDeleteKey(shifted, [{ selected: true }], empty)).toBe(false);
-  expect(shouldGoForwardOnDeleteKey(press("Backspace"), empty, empty)).toBe(false);
-  expect(shouldGoForwardOnDeleteKey(press("Delete", { shiftKey: true }), empty, empty)).toBe(false);
-  expect(
-    shouldGoForwardOnDeleteKey(press("Backspace", { shiftKey: true, repeat: true }), empty, empty),
-  ).toBe(false);
-  expect(
-    shouldGoForwardOnDeleteKey(press("Backspace", { shiftKey: true, metaKey: true }), empty, empty),
-  ).toBe(false);
+test("Shift+Backspace goes forward", () => {
+  expect(shouldGoForwardOnKey(press("Backspace", { shiftKey: true }))).toBe(true);
+  expect(shouldGoForwardOnKey(press("Backspace"))).toBe(false);
+  expect(shouldGoForwardOnKey(press("Delete", { shiftKey: true }))).toBe(false);
+  expect(shouldGoForwardOnKey(press("Backspace", { shiftKey: true, repeat: true }))).toBe(false);
+  expect(shouldGoForwardOnKey(press("Backspace", { shiftKey: true, metaKey: true }))).toBe(false);
 });

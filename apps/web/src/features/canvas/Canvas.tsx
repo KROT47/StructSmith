@@ -154,11 +154,6 @@ interface CanvasProps {
   onOpenDetails: (elementId: string) => void;
   canOpenDetails: (elementId: string) => boolean;
   onUp: () => void;
-  /**
-   * When false, Backspace/Delete must not remove the current selection.
-   * Used while that key is still held after it navigated back.
-   */
-  allowDelete?: () => boolean;
   /** Double-click on a derived relationship opens this view and focuses the source. */
   onOpenDerivedRelationship?: (source: DerivedRelationshipSource) => void;
   /** Relationship to select and frame after this view opens. */
@@ -177,7 +172,6 @@ export function Canvas({
   onOpenDetails,
   canOpenDetails,
   onUp,
-  allowDelete,
   onOpenDerivedRelationship,
   focusRelationshipId,
 }: CanvasProps) {
@@ -1490,7 +1484,6 @@ export function Canvas({
               )
                 onUp();
             }}
-            onBeforeDelete={() => Promise.resolve(allowDelete?.() ?? true)}
             onDelete={deleteSelection}
             selectionMode={SelectionMode.Partial}
             panOnDrag
@@ -1507,7 +1500,8 @@ export function Canvas({
             fitView={!initialViewport.current}
             fitViewOptions={{ padding: 0.2 }}
             proOptions={{ hideAttribution: false }}
-            deleteKeyCode={editingTour ? null : ["Delete", "Backspace"]}
+            // StudioPage owns the delete shortcuts: plain Backspace means Back.
+            deleteKeyCode={null}
           >
             <Background
               variant={BackgroundVariant.Dots}

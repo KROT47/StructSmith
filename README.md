@@ -454,7 +454,8 @@ Errors always use the same envelope:
 - Export: semantic JSON, Mermaid, PNG, SVG. Import: native JSON and Mermaid flowcharts
 - Mandatory JSON workspace persistence with optional automatic Mermaid Markdown exports
 - Snapshots with restore; undo/redo (`⌘Z` / `⌘⇧Z`) rides on them
-- Command palette (`⌘K`), `F` to fit the view, `Delete`, `Escape`
+- Command palette (`⌘K`), `F` to fit the view, `⌘⌫` / `Delete` to remove,
+  `⌫` / `⇧⌫` for back and forward, `Escape`
 - Light / dark / system themes, English and Polish UI
 - Built-in chat with local Codex, Claude Code and GitHub Copilot CLIs: project topics,
   general discussions, contextual node/relationship actions, scoped architecture edits,

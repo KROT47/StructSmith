@@ -1,4 +1,4 @@
-/** A node or edge as far as the Backspace/Delete shortcut needs to see it. */
+/** A node or edge as far as the keyboard shortcuts needs to see it. */
 export interface DiagramDeleteTarget {
   selected?: boolean;
   /** React Flow treats a missing flag as deletable. */
@@ -14,78 +14,57 @@ export interface DeleteKeyEvent {
   shiftKey?: boolean;
 }
 
-/** Plain Backspace or Delete, without a modifier and without key repeat. */
-export function isPlainDeleteKey(event: DeleteKeyEvent): boolean {
-  return (
-    !event.repeat &&
-    !event.metaKey &&
-    !event.ctrlKey &&
-    !event.altKey &&
-    !event.shiftKey &&
-    (event.key === "Backspace" || event.key === "Delete")
-  );
+function hasNoModifier(event: DeleteKeyEvent): boolean {
+  return !event.metaKey && !event.ctrlKey && !event.altKey && !event.shiftKey;
 }
 
-/** True when Backspace/Delete would remove something from the diagram. */
-export function hasDeletableDiagramSelection(
-  nodes: readonly DiagramDeleteTarget[],
-  edges: readonly DiagramDeleteTarget[],
-): boolean {
+/** What Delete or the primary modifier with Backspace would remove from the diagram. */
+export function deletableDiagramSelection<
+  Node extends DiagramDeleteTarget,
+  Edge extends DiagramDeleteTarget,
+>(nodes: readonly Node[], edges: readonly Edge[]): { nodes: Node[]; edges: Edge[] } {
   const selectedAndDeletable = (item: DiagramDeleteTarget): boolean =>
     Boolean(item.selected) && item.deletable !== false;
-  return nodes.some(selectedAndDeletable) || edges.some(selectedAndDeletable);
+  return {
+    nodes: nodes.filter(selectedAndDeletable),
+    edges: edges.filter(selectedAndDeletable),
+  };
 }
 
 /**
- * Backspace and Delete remove the current diagram selection. When that
- * selection is empty, the same keys step back through view history.
+ * Delete, or Backspace with the primary modifier (Cmd on Apple, Ctrl elsewhere).
+ * Key repeat is ignored, so a held key cannot go on deleting.
  */
-export function shouldGoBackOnDeleteKey(
-  event: DeleteKeyEvent,
-  nodes: readonly DiagramDeleteTarget[],
-  edges: readonly DiagramDeleteTarget[],
-): boolean {
-  return isPlainDeleteKey(event) && !hasDeletableDiagramSelection(nodes, edges);
+export function isDiagramDeleteKey(event: DeleteKeyEvent, primary: boolean): boolean {
+  if (event.repeat || event.altKey || event.shiftKey) return false;
+  if (event.key === "Delete") return !event.metaKey && !event.ctrlKey;
+  return event.key === "Backspace" && primary && !(event.metaKey && event.ctrlKey);
 }
 
-/** Shift+Backspace steps forward again, under the same empty-selection rule. */
-export function shouldGoForwardOnDeleteKey(
+/**
+ * Plain Backspace always steps back through view history. Plain Delete does so
+ * only when there is nothing for it to remove.
+ */
+export function shouldGoBackOnKey(
   event: DeleteKeyEvent,
   nodes: readonly DiagramDeleteTarget[],
   edges: readonly DiagramDeleteTarget[],
 ): boolean {
+  if (event.repeat || !hasNoModifier(event)) return false;
+  if (event.key === "Backspace") return true;
+  if (event.key !== "Delete") return false;
+  const selection = deletableDiagramSelection(nodes, edges);
+  return selection.nodes.length === 0 && selection.edges.length === 0;
+}
+
+/** Shift+Backspace steps forward again, whatever is selected. */
+export function shouldGoForwardOnKey(event: DeleteKeyEvent): boolean {
   return (
-    Boolean(event.shiftKey) &&
     event.key === "Backspace" &&
+    Boolean(event.shiftKey) &&
     !event.repeat &&
     !event.metaKey &&
     !event.ctrlKey &&
-    !event.altKey &&
-    !hasDeletableDiagramSelection(nodes, edges)
+    !event.altKey
   );
-}
-
-/**
- * Delete/Backspace that steps back or forward is still held when the other view
- * restores its selection. Repeats of that key must not delete the restored
- * element. The guard stays shut until the key is released.
- */
-export function createDiagramDeleteGuard(): {
-  hold(): void;
-  release(key?: string): void;
-  allow(): boolean;
-} {
-  let held = false;
-  return {
-    hold() {
-      held = true;
-    },
-    release(key) {
-      if (key !== undefined && key !== "Backspace" && key !== "Delete") return;
-      held = false;
-    },
-    allow() {
-      return !held;
-    },
-  };
 }
