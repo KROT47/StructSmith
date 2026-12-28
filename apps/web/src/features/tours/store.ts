@@ -2,10 +2,12 @@ import type { Tour, ViewDetail } from "@structsmith/contracts";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
 
-/** Which tour of a view is open, and the step being shown (null while composing one). */
+/** Which tour of a view is open, and the step being shown (null for no particular step). */
 interface OpenTour {
   tourId: string;
   step: number | null;
+  /** The tour form takes over the right panel. Otherwise the tour is only played. */
+  editing?: boolean;
 }
 
 /** The step being composed. It is not saved until the user confirms it. */
@@ -21,7 +23,7 @@ export const emptyDraft: TourDraft = { relationshipIds: [], label: "", editing: 
 interface TourState {
   open: Record<string, OpenTour>;
   draft: TourDraft;
-  openTour: (viewId: string, tourId: string) => void;
+  openTour: (viewId: string, tourId: string, editing?: boolean) => void;
   closeTour: (viewId: string) => void;
   setStep: (viewId: string, step: number | null) => void;
   setDraft: (draft: TourDraft) => void;
@@ -33,9 +35,9 @@ export const useTourStore = create<TourState>()(
     (set) => ({
       open: {},
       draft: emptyDraft,
-      openTour: (viewId, tourId) =>
+      openTour: (viewId, tourId, editing = false) =>
         set((state) => ({
-          open: { ...state.open, [viewId]: { tourId, step: null } },
+          open: { ...state.open, [viewId]: { tourId, step: null, editing } },
           draft: emptyDraft,
         })),
       closeTour: (viewId) =>
@@ -78,10 +80,12 @@ export function moveStep(step: number | null, delta: 1 | -1, count: number): num
 }
 
 /** The open tour of a view; a deleted tour or step falls back quietly. */
-export function useOpenTour(view: ViewDetail | null): { tour: Tour; step: number | null } | null {
+export function useOpenTour(
+  view: ViewDetail | null,
+): { tour: Tour; step: number | null; editing: boolean } | null {
   const open = useTourStore((state) => (view ? state.open[view.id] : undefined));
   const tour = view?.tours?.find((item) => item.id === open?.tourId);
   if (!open || !tour) return null;
   const step = open.step !== null && open.step < tour.steps.length ? open.step : null;
-  return { tour, step };
+  return { tour, step, editing: open.editing === true };
 }

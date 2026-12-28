@@ -694,6 +694,7 @@
     }
   },
   "tours": {
+    "edit": "Edytuj przewodnik „{{name}}”",
     "unsavedStep": "Krok nie jest zapisany. Naciśnij Esc ponownie, aby zamknąć przewodnik bez niego.",
     "previous": "Poprzedni krok",
     "next": "Następny krok",

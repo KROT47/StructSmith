@@ -686,6 +686,7 @@
     }
   },
   "tours": {
+    "edit": "Edit tour “{{name}}”",
     "unsavedStep": "The step is not saved. Press Esc again to close the tour without it.",
     "previous": "Previous step",
     "next": "Next step",

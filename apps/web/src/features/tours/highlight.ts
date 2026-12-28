@@ -1,8 +1,11 @@
 import { createContext, useContext } from "react";
 
 export interface TourHighlight {
-  /** "compose" picks arrows for a step; "play" shows a saved step. */
-  mode: "compose" | "play";
+  /**
+   * "view" only plays the tour and leaves the diagram editable. While the tour is
+   * edited, "compose" picks arrows for a step and "play" shows a saved step.
+   */
+  mode: "view" | "compose" | "play";
   ids: ReadonlySet<string>;
   /** Arrows of the step being composed. */
   picked: ReadonlySet<string>;

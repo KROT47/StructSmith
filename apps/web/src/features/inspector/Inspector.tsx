@@ -125,7 +125,7 @@ export function Inspector({
 
       <ScrollArea className={cn("min-h-0 flex-1", collapsed && "hidden")}>
         <div className="space-y-4 p-3 pb-10">
-          {openTour && view ? (
+          {openTour?.editing && view ? (
             <TourPanel
               key={openTour.tour.id}
               workspaceId={workspaceId}

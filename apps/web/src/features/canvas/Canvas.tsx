@@ -245,35 +245,34 @@ export function Canvas({
   const toggleArrow = useTourStore((state) => state.toggleArrow);
   const setTourStep = useTourStore((state) => state.setStep);
   const tour = openTour?.tour;
+  const editingTour = openTour?.editing ?? false;
   const tourStep = openTour?.step ?? null;
   const tourHighlight = useMemo<TourHighlight | null>(() => {
     if (!tour) return null;
     const step = tourStep === null ? null : tour.steps[tourStep];
     // With no step shown and nothing picked yet, the whole path of the tour stands out.
     // Picking arrows for a new step brings the rest of the diagram back.
-    const overview = !step && draftIds.length === 0;
+    const picking = editingTour && !step ? draftIds : [];
+    const overview = !step && picking.length === 0;
     const ids = new Set(
       step
         ? step.relationshipIds
         : overview
           ? tour.steps.flatMap((item) => item.relationshipIds)
-          : draftIds,
+          : picking,
     );
     return {
-      mode: step ? "play" : "compose",
+      mode: !editingTour ? "view" : step ? "play" : "compose",
       ids,
-      picked: new Set(step ? [] : draftIds),
+      picked: new Set(picking),
       dim: Boolean(step) || (overview && ids.size > 0),
       toggle: toggleArrow,
     };
-  }, [tour, tourStep, draftIds, toggleArrow]);
+  }, [tour, editingTour, tourStep, draftIds, toggleArrow]);
   const touring = tourHighlight !== null;
   const tourLength = tour?.steps.length ?? 0;
 
-  // Opening a tour drops the selection: the panel shows the tour, and no key
-  // press may delete something that is no longer visibly selected.
-  useEffect(() => {
-    if (!touring) return;
+  const deselectAll = useCallback(() => {
     clearSelection();
     setMenu(null);
     setNodes((current) =>
@@ -282,7 +281,13 @@ export function Canvas({
     setEdges((current) =>
       current.map((edge) => (edge.selected ? { ...edge, selected: false } : edge)),
     );
-  }, [touring, clearSelection]);
+  }, [clearSelection]);
+
+  // Editing a tour drops the selection: the panel shows the tour, and no key
+  // press may delete something that is no longer visibly selected.
+  useEffect(() => {
+    if (editingTour) deselectAll();
+  }, [editingTour, deselectAll]);
 
   // An unsaved step asks for a second Escape; changing it asks again.
   const draft = useTourStore((state) => state.draft);
@@ -316,6 +321,8 @@ export function Canvas({
       event.preventDefault();
       event.stopPropagation();
       if (delta !== null) setTourStep(view.id, moveStep(tourStep, delta, tourLength));
+      // Something selected for the inspector is let go of before the tour is.
+      else if (useEditorStore.getState().selection.type !== "none") deselectAll();
       else if (tourStep !== null) setTourStep(view.id, null);
       else {
         const unsaved =
@@ -328,7 +335,7 @@ export function Canvas({
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [touring, tourStep, tourLength, setTourStep, closeTour, draft, menu, t, view.id]);
+  }, [touring, tourStep, tourLength, setTourStep, closeTour, deselectAll, draft, menu, t, view.id]);
 
   // Overlapping paths must not intercept a selected connector's reconnect
   // handles. Keep it above other edges while staying below the cards (20+).
@@ -337,11 +344,11 @@ export function Canvas({
       edges.map((edge) => {
         const lit = edge.data?.relationshipIds.some((id) => tourHighlight?.ids.has(id));
         const raised = edge.selected || lit ? { ...edge, zIndex: 11 } : edge;
-        return tourHighlight
+        return tourHighlight && editingTour
           ? { ...raised, selectable: false, deletable: false, reconnectable: false }
           : raised;
       }),
-    [edges, tourHighlight],
+    [edges, tourHighlight, editingTour],
   );
   const pendingLayout = useRef(new Map<string, { x: number; y: number }>());
   const layoutTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -1360,7 +1367,7 @@ export function Canvas({
         .flatMap((edge) => [edge.source, edge.target]),
     );
     return allNodes.map((node) =>
-      ends.has(node.id) ? node : { ...node, className: "tour-dimmed" },
+      ends.has(node.id) || node.selected ? node : { ...node, className: "tour-dimmed" },
     );
   }, [allNodes, edges, tourHighlight]);
 
@@ -1379,7 +1386,7 @@ export function Canvas({
         <OpenDerivedRelationshipContext.Provider value={openDerivedRelationship}>
           <ReactFlow
             nodes={shownNodes}
-            nodesConnectable={!touring}
+            nodesConnectable={!editingTour}
             onEdgeClick={(_event, edge) => {
               if (tourHighlight?.mode !== "compose") return;
               toggleArrow((edge.data as RelationshipEdgeData).relationshipIds);
@@ -1454,12 +1461,12 @@ export function Canvas({
             panOnScrollSpeed={1}
             onNodeContextMenu={onNodeContextMenu}
             onEdgeContextMenu={(event, edge) => {
-              if (touring) event.preventDefault();
+              if (editingTour) event.preventDefault();
               else onEdgeContextMenu(event, edge);
             }}
             onEdgeDoubleClick={(event, edge) => {
               const source = (edge.data as RelationshipEdgeData | undefined)?.derivedFrom;
-              if (!source || touring) return;
+              if (!source || editingTour) return;
               if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
               event.preventDefault();
               event.stopPropagation();
@@ -1500,7 +1507,7 @@ export function Canvas({
             fitView={!initialViewport.current}
             fitViewOptions={{ padding: 0.2 }}
             proOptions={{ hideAttribution: false }}
-            deleteKeyCode={touring ? null : ["Delete", "Backspace"]}
+            deleteKeyCode={editingTour ? null : ["Delete", "Backspace"]}
           >
             <Background
               variant={BackgroundVariant.Dots}

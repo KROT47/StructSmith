@@ -81,7 +81,11 @@ function RelationshipEdgeComponent({
   const activeElementId = useEditorStore((state) =>
     state.selection.type === "element" ? state.selection.id : null,
   );
-  const { tour, lit, picked, dimmed, pick } = useTourArrow(data?.relationshipIds ?? []);
+  const { tour, lit, picked, ...highlight } = useTourArrow(data?.relationshipIds ?? []);
+  // A selected arrow is being worked on, so it never fades.
+  const dimmed = highlight.dimmed && !selected;
+  // Editing a tour takes over the arrows; playing one leaves them as they were.
+  const locked = tour !== null && tour.mode !== "view";
   // While a tour is open, only the tour decides what stands out.
   const focus = lit
     ? "connected"
@@ -212,23 +216,23 @@ function RelationshipEdgeComponent({
                 ? t("relationshipPresentation.derivedMarker")
                 : t("relationshipPresentation.labelHelp")
             }
-            disabled={!tour && !data?.editable}
+            disabled={!locked && !data?.editable}
             aria-pressed={tour?.mode === "compose" ? picked : undefined}
             onClick={(event) => {
               event.stopPropagation();
-              if (tour) pick();
+              if (locked) highlight.pick();
               else if (relationship) select({ type: "relationship", id: relationship.id });
             }}
             onDoubleClick={(event) => {
               const source = data?.derivedFrom;
-              if (tour || !source || !openDerived || labelDragged.current) return;
+              if (locked || !source || !openDerived || labelDragged.current) return;
               if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
               event.preventDefault();
               event.stopPropagation();
               openDerived(source);
             }}
             onPointerDown={(event) => {
-              if (event.button !== 0 || tour || !data?.editable) return;
+              if (event.button !== 0 || locked || !data?.editable) return;
               event.stopPropagation();
               labelDragged.current = false;
               event.currentTarget.setPointerCapture(event.pointerId);
@@ -272,7 +276,7 @@ function RelationshipEdgeComponent({
                 ArrowUp: [0, -1],
                 ArrowDown: [0, 1],
               }[event.key];
-              if (!delta || tour) return;
+              if (!delta || locked) return;
               event.preventDefault();
               event.stopPropagation();
               if (relationship) select({ type: "relationship", id: relationship.id });
