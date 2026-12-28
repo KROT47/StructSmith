@@ -30,6 +30,7 @@ export const OPERATION_KINDS = [
   "createView",
   "updateView",
   "deleteView",
+  "reorderViews",
   "setViewElements",
   "setViewRelationships",
   "setLayout",

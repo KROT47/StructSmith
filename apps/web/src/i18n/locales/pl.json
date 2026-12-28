@@ -544,6 +544,14 @@
     "custom": "Własny"
   },
   "views": {
+    "reorder": "Zmień kolejność widoków",
+    "sortableView": "widok ze zmienną kolejnością",
+    "reorderHint": "Przytrzymaj, aby przeciągnąć widok i zmienić jego kolejność.",
+    "reorderInstructions": "Aby zmienić kolejność widoku, naciśnij spację, użyj strzałek w górę i w dół, a następnie spacji, aby odłożyć widok. Escape anuluje zmianę.",
+    "reorderStarted": "Podniesiono widok {{name}}.",
+    "reorderMoved": "{{name}}, pozycja {{position}} z {{total}}.",
+    "reorderDropped": "Odłożono widok {{name}} na pozycji {{position}} z {{total}}.",
+    "reorderCancelled": "Anulowano zmianę kolejności widoku {{name}}.",
     "create": "Nowy widok",
     "name": "Nazwa",
     "viewName": "Nazwa widoku",

@@ -150,6 +150,7 @@ CREATE TABLE `views` (
 	`scope_element_id` text,
 	`settings_json` text DEFAULT '{}' NOT NULL,
 	`tours_json` text DEFAULT '[]' NOT NULL,
+	`position` integer,
 	`created_at` text NOT NULL,
 	`updated_at` text NOT NULL,
 	FOREIGN KEY (`workspace_id`) REFERENCES `workspaces`(`id`) ON UPDATE no action ON DELETE cascade,

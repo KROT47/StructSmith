@@ -582,6 +582,22 @@ export function deleteView(repos: Repositories, workspace: Workspace, viewId: st
   repos.views.delete(viewId);
 }
 
+export function reorderViews(
+  repos: Repositories,
+  workspace: Workspace,
+  viewIds: readonly string[],
+): void {
+  if (new Set(viewIds).size !== viewIds.length)
+    throw badRequest("Choose distinct views to reorder.");
+  const listed = viewIds.map((id) => requireView(repos, id, workspace.id));
+  const rest = repos.views
+    .listByWorkspace(workspace.id)
+    .filter((view) => !viewIds.includes(view.id));
+  for (const [position, view] of [...listed, ...rest].entries()) {
+    repos.views.update({ ...view, position });
+  }
+}
+
 export function setViewElements(
   repos: Repositories,
   workspace: Workspace,

@@ -238,7 +238,13 @@ function viewRepository(db: Executor): ViewRepository {
         .select()
         .from(t.views)
         .where(eq(t.views.workspaceId, workspaceId))
-        .orderBy(asc(t.views.createdAt), asc(t.views.id))
+        // Reordered views first; views created since then follow in creation order.
+        .orderBy(
+          sql`${t.views.position} is null`,
+          asc(t.views.position),
+          asc(t.views.createdAt),
+          asc(t.views.id),
+        )
         .all()
         .map(toView),
     findById: (id) => {

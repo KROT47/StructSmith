@@ -419,6 +419,8 @@ export const ArchitectureViewSchema = z.object({
   settings: ViewSettingsSchema,
   /** Omitted when the view has no tours, so existing documents stay unchanged. */
   tours: z.array(TourSchema).optional(),
+  /** Manual place in the list of views. Omitted until the views are reordered. */
+  position: z.number().int().min(0).optional(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

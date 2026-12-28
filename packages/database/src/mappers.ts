@@ -223,6 +223,7 @@ export function toView(row: Row<typeof views>): ArchitectureView {
     scopeElementId: row.scopeElementId,
     settings: viewSettings(row.kind, row.settingsJson),
     ...(tours.length ? { tours } : {}),
+    ...(row.position === null ? {} : { position: row.position }),
     createdAt: row.createdAt,
     updatedAt: row.updatedAt,
   };
@@ -239,6 +240,7 @@ export function fromView(view: ArchitectureView): Row<typeof views> {
     scopeElementId: view.scopeElementId,
     settingsJson: JSON.stringify(view.settings),
     toursJson: JSON.stringify(view.tours ?? []),
+    position: view.position ?? null,
     createdAt: view.createdAt,
     updatedAt: view.updatedAt,
   };

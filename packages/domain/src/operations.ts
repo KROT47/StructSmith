@@ -221,6 +221,11 @@ export function applyOperations(
         applied.push({ op: operation.op, id });
         break;
       }
+      case "reorderViews": {
+        engine.reorderViews(repos, workspace, refs.resolveAll(operation.viewIds));
+        applied.push({ op: operation.op });
+        break;
+      }
       case "setViewElements": {
         const viewId = refs.resolve(operation.viewId);
         engine.setViewElements(

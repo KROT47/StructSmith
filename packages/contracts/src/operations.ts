@@ -122,6 +122,14 @@ export const DeleteViewOpSchema = z.object({
   viewId: IdSchema,
 });
 
+export const ReorderViewsOpSchema = z.object({
+  op: z.literal("reorderViews"),
+  viewIds: z
+    .array(IdSchema)
+    .min(1)
+    .describe("View ids in their new order. Views left out keep their order after these."),
+});
+
 export const SetViewElementsOpSchema = z.object({
   op: z.literal("setViewElements"),
   viewId: IdSchema,
@@ -223,6 +231,7 @@ export const ArchitectureOperationSchema = z.discriminatedUnion("op", [
   CreateViewOpSchema,
   UpdateViewOpSchema,
   DeleteViewOpSchema,
+  ReorderViewsOpSchema,
   SetViewElementsOpSchema,
   SetViewRelationshipsOpSchema,
   SetLayoutOpSchema,

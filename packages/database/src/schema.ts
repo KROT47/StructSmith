@@ -135,6 +135,7 @@ export const views = sqliteTable(
     }),
     settingsJson: text("settings_json").notNull().default("{}"),
     toursJson: text("tours_json").notNull().default("[]"),
+    position: integer("position"),
     createdAt: text("created_at").notNull(),
     updatedAt: text("updated_at").notNull(),
   },
