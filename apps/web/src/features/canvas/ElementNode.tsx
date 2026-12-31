@@ -102,7 +102,7 @@ function ElementNodeComponent({ data, selected }: NodeProps & { data: ElementNod
             />
           )}
           {locked && <Lock className="h-3 w-3 shrink-0 text-muted-foreground" />}
-          <DetailViewAction elementId={element.id} compact />
+          <DetailViewAction elementId={element.id} compact revealOnHover />
         </div>
 
         {showDescriptions && element.description?.trim() && (

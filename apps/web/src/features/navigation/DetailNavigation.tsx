@@ -37,9 +37,12 @@ export function useDetailNavigation(elementId?: string) {
 export function DetailViewAction({
   elementId,
   compact = false,
+  revealOnHover = false,
 }: {
   elementId: string;
   compact?: boolean;
+  /** Hide the "create" action until the surrounding `group` is hovered. */
+  revealOnHover?: boolean;
 }) {
   const { t } = useTranslation();
   const navigation = useDetailNavigation(elementId);
@@ -58,6 +61,9 @@ export function DetailViewAction({
         linked
           ? "border-primary/40 bg-primary/15 text-primary hover:bg-primary/25 hover:text-primary"
           : "border-dashed border-muted-foreground/40 text-muted-foreground hover:text-foreground",
+        !linked &&
+          revealOnHover &&
+          "opacity-0 focus-visible:opacity-100 group-hover:opacity-100 disabled:opacity-0 group-hover:disabled:opacity-50",
       )}
       aria-label={label}
       title={
